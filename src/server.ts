@@ -1,18 +1,54 @@
+import type { Server } from "node:http";
+import {
+  connectBetterAuthDatabase,
+  disconnectBetterAuthDatabase,
+  isBetterAuthDatabaseConfigured,
+} from "./config/better-auth-db.js";
 import { createApp } from "./app.js";
 import { env } from "./config/env.js";
+import {
+  connectApplicationDatabase,
+  disconnectApplicationDatabase,
+  isApplicationDatabaseConfigured,
+} from "./database/connection.js";
 
-const app = createApp();
+let server: Server | undefined;
 
-const server = app.listen(env.PORT, () => {
-  console.log(`CareSync server listening on http://localhost:${env.PORT}`);
-});
+async function start(): Promise<void> {
+  if (isApplicationDatabaseConfigured()) {
+    await connectApplicationDatabase();
+  }
 
-function shutdown(signal: string): void {
-  console.log(`Received ${signal}. Closing CareSync server.`);
-  server.close(() => {
-    process.exit(0);
+  if (isBetterAuthDatabaseConfigured()) {
+    await connectBetterAuthDatabase();
+  }
+
+  server = createApp().listen(env.PORT, () => {
+    console.log(`CareSync server listening on http://localhost:${env.PORT}`);
   });
 }
 
-process.on("SIGINT", () => shutdown("SIGINT"));
-process.on("SIGTERM", () => shutdown("SIGTERM"));
+async function shutdown(signal: string): Promise<void> {
+  console.log(`Received ${signal}. Closing CareSync server.`);
+
+  server?.close();
+
+  await Promise.allSettled([
+    disconnectApplicationDatabase(),
+    disconnectBetterAuthDatabase(),
+  ]);
+
+  process.exit(0);
+}
+
+process.on("SIGINT", () => {
+  void shutdown("SIGINT");
+});
+process.on("SIGTERM", () => {
+  void shutdown("SIGTERM");
+});
+
+void start().catch((error: unknown) => {
+  console.error("Failed to start CareSync server:", error);
+  process.exit(1);
+});

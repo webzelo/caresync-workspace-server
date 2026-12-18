@@ -10,11 +10,20 @@
     "start": "node dist/server.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
-    "check": "npm run typecheck && npm run lint"
+    "check": "npm run typecheck && npm run lint",
+    "db:check": "tsx src/scripts/check-database.ts",
+    "db:seed": "tsx src/scripts/seed.ts",
+    "test": "npm run test:db",
+    "test:db": "tsx --test src/tests/database.test.ts"
   },
   "dependencies": {
+    "@better-auth/core": "^1.7.30",
+    "@better-auth/mongo-adapter": "^1.7.30",
+    "@better-auth/utils": "^0.5.0",
     "dotenv": "^17.2.3",
     "express": "^5.1.0",
+    "mongodb": "^7.10.1",
+    "mongoose": "^9.13.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -22,6 +31,7 @@
     "@types/express": "^5.0.5",
     "@types/node": "^24.10.1",
     "eslint": "^9.39.5",
+    "mongodb-memory-server": "^12.1.0",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.50.1"
