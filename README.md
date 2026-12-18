@@ -79,3 +79,4 @@ src/
   utils/              Shared utilities
   types/              Shared TypeScript types
 ```
+# caresync-workspace-server
