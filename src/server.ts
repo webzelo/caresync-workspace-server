@@ -1,4 +1,4 @@
-import type { Server } from "node:http";
+﻿import type { Server } from "node:http";
 import {
   connectBetterAuthDatabase,
   disconnectBetterAuthDatabase,
@@ -11,6 +11,7 @@ import {
   disconnectApplicationDatabase,
   isApplicationDatabaseConfigured,
 } from "./database/connection.js";
+import { getAuth } from "./config/auth.js";
 
 let server: Server | undefined;
 
@@ -21,9 +22,12 @@ async function start(): Promise<void> {
 
   if (isBetterAuthDatabaseConfigured()) {
     await connectBetterAuthDatabase();
+    // Initialize Better Auth (and JWKS keys) once on startup.
+    await getAuth();
   }
 
-  server = createApp().listen(env.PORT, () => {
+  const app = await createApp();
+  server = app.listen(env.PORT, () => {
     console.log(`CareSync server listening on http://localhost:${env.PORT}`);
   });
 }

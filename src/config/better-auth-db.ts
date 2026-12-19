@@ -1,5 +1,5 @@
-import { mongodbAdapter } from "@better-auth/mongo-adapter";
-import { MongoClient } from "mongodb";
+﻿import { mongodbAdapter } from "@better-auth/mongo-adapter";
+import { MongoClient, type Db } from "mongodb";
 import { BETTER_AUTH_COLLECTIONS } from "./collections.js";
 import { env } from "./env.js";
 
@@ -61,6 +61,16 @@ export function getBetterAuthMongoClient(): MongoClient | null {
   return connectedClient;
 }
 
+export function getBetterAuthDb(): Db {
+  if (!connectedClient) {
+    throw new Error(
+      "Better Auth MongoDB client is not connected. Call connectBetterAuthDatabase() first.",
+    );
+  }
+
+  return connectedClient.db(env.BETTER_AUTH_DB_NAME);
+}
+
 export function createBetterAuthAdapterFactory(): BetterAuthAdapterFactory {
   if (!connectedClient) {
     throw new Error(
@@ -68,9 +78,7 @@ export function createBetterAuthAdapterFactory(): BetterAuthAdapterFactory {
     );
   }
 
-  const database = connectedClient.db(env.BETTER_AUTH_DB_NAME);
-
-  return mongodbAdapter(database, {
+  return mongodbAdapter(getBetterAuthDb(), {
     client: connectedClient,
     usePlural: false,
     transaction: env.BETTER_AUTH_USE_TRANSACTIONS,
