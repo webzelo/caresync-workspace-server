@@ -7,6 +7,7 @@ import { requestLogger } from "./middlewares/request.middleware.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { healthRouter } from "./modules/health/health.routes.js";
 import type { ApiResponse } from "./utils/http-response.js";
+import { publicRouter } from "./modules/public/public.routes.js";
 
 export async function createApp(): Promise<express.Express> {
   const app = express();
@@ -48,7 +49,9 @@ export async function createApp(): Promise<express.Express> {
   app.use(requestLogger);
 
   app.use("/api/health", healthRouter);
+
   app.use("/api/v1", authRouter);
+  app.use("/api/v1", publicRouter);
 
   // Explicit 401/403 probes for smoke tests and clients.
   app.get("/api/v1/protected/ping", requireAuth, (_req, res) => {
