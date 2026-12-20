@@ -4,7 +4,7 @@ Express.js API for CareSync, a role-based telehealth and specialist care booking
 
 ## Current Stage
 
-Stage 3 database architecture is implemented with Mongoose application models and a separate official Better Auth MongoDB adapter connection. Authentication endpoints, appointment APIs, and other business APIs are intentionally not implemented yet.
+Stage 11 operator dashboard is implemented. The server now includes Better Auth/JWT authentication, role guards, doctor verification workflows, slot and appointment booking with collision protection, patient dashboard APIs, operator consultation management, and MongoDB aggregation-based analytics.
 
 ## Stack
 
@@ -40,8 +40,10 @@ Set `MONGODB_URI` in `.env` before starting with database features enabled. The 
 | `npm run check` | Run typecheck and lint together |
 | `npm run db:check` | Ping MongoDB, verify Better Auth connection, and create indexes |
 | `npm run db:seed` | Seed realistic development data |
-| `npm test` | Run database tests against an in-memory MongoDB |
+| `npm test` | Run database, auth, and workflow test suites |
 | `npm run test:db` | Run only the database test suite |
+| `npm run test:auth` | Run only the Better Auth/JWT test suite |
+| `npm run test:workflow` | Run doctor, slot/booking, patient, and operator workflow tests |
 
 ## Environment
 
@@ -95,7 +97,7 @@ The official Better Auth MongoDB adapter owns `user`, `session`, `account`, `ver
 - Partial unique indexes prevent duplicate active slots and duplicate active appointments per slot.
 - Slot save hooks reject overlapping active windows for the same doctor.
 - All business schemas include timestamps, enums, and validation constraints.
-- Sensitive appointment fields are stored in the correct application collections; no auth or business APIs expose them yet.
+- Sensitive appointment fields are exposed only through authenticated, role- and ownership-checked endpoints.
 
 ## Health Checks
 
@@ -106,6 +108,22 @@ GET /api/health/database
 
 `GET /api/health` includes application and Better Auth database status. `GET /api/health/database` returns database status only. A configured but disconnected database returns HTTP `503`; an unconfigured database is reported as `notConfigured` so the foundation can run before Atlas credentials are added.
 
+## API overview
+
+All business endpoints are under `/api/v1` and use the JSON shape `{ success, message, data }`. Protected routes require `Authorization: Bearer <jwt>`; role mismatches return `403` and missing/invalid tokens return `401`.
+
+| Area | Endpoints | Access |
+|---|---|---|
+| Auth | `GET /api/v1/me`, `PATCH /api/v1/me`, `POST /api/auth/*` | Authenticated user |
+| Public doctors | `GET /api/v1/doctors/featured`, `GET /api/v1/doctors/search`, `GET /api/v1/doctors/:id/slots` | Public |
+| Operator | `GET /api/v1/operator/dashboard`, `GET /api/v1/operator/queue`, `GET /api/v1/operator/schedule`, `GET /api/v1/operator/analytics`, `GET /api/v1/operator/reviews`, `GET/PATCH/PUT /api/v1/operator/appointments/:id[/status|/attendance|/note|/prescription|/document]` | `OPERATOR`, doctor-owned records only |
+| Slots | `POST/GET/PATCH/DELETE /api/v1/operator/slots` | `OPERATOR` |
+| Appointments | `POST /api/v1/appointments`, `GET/PATCH /api/v1/appointments/me[...]` | `USER`, patient-owned records only |
+| Payments | `GET /api/v1/payments/me`, `GET /api/v1/payments/me/:id`, `GET /api/v1/payments/me/:id/receipt` | `USER`, patient-owned records only |
+| Admin | `GET /api/v1/admin/doctors`, `PATCH /api/v1/admin/doctors/:id/verify`, `PATCH /api/v1/admin/doctors/:id/status`, `GET/POST/PATCH /api/v1/admin/departments`, `GET/POST/PATCH /api/v1/admin/clinics` | `ADMIN` |
+
+Operator analytics (`GET /api/v1/operator/analytics`) uses MongoDB `$match`, `$group`, and `$project` pipelines for revenue, appointment volume, and feedback summaries. Appointment progress follows `PENDING_PAYMENT -> CONFIRMED -> IN_PROGRESS -> COMPLETED`; cancellation is allowed from pending/confirmed states and releases the reserved slot.
+
 ## Development Seed
 
 ```bash
@@ -114,7 +132,7 @@ npm run db:seed
 
 The seed script creates six departments, two clinics, four approved doctor profiles, available slots, realistic appointments, payments, a prescription, consultation note, review, support tickets, and a wishlist entry. It is idempotent and uses fictional demo data only.
 
-Better Auth user records are not seeded because authentication is outside this stage.
+Better Auth user records are created through the sign-up endpoints; the seed script only populates application collections.
 
 ## Source Structure
 
@@ -127,8 +145,15 @@ src/
   database/              Reusable Mongoose connection and health checks
   models/                Mongoose schemas, interfaces, and indexes
   modules/health/        Health endpoints and service
+  modules/auth/          Better Auth profile endpoints
+  modules/doctors/       Public doctor profiles and operator profile endpoints
+  modules/admin/         Doctor verification and admin management
+  modules/slots/         Availability windows and collision guards
+  modules/appointments/  Booking and patient appointment lifecycle
+  modules/payments/      Patient payment records and receipts
+  modules/operator/      Operator dashboard, consultation, and analytics endpoints
   scripts/               Database check and seed scripts
-  tests/                 Database validation, connection, and index tests
+  tests/                 Database, auth, and workflow tests
   middlewares/           Shared middleware
   utils/                 Shared utilities
 ```

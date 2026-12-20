@@ -2,6 +2,9 @@
 import { after, before, describe, test } from "node:test";
 import { MongoMemoryServer } from "mongodb-memory-server";
 
+type ApiResult<T = unknown> = { success?: boolean; data?: T; message?: string };
+type IdResult = { _id?: string; id?: string };
+
 let mongod: MongoMemoryServer | undefined;
 let server: import("node:http").Server | undefined;
 let baseUrl = "";
@@ -11,15 +14,15 @@ let models: typeof import("../models/index.js");
 
 async function postJson(path: string, body: unknown, token?: string) {
   const res = await fetch(`${baseUrl}${path}`, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
-  return { res, data: (await res.json().catch(() => null)) as any };
+  return { res, data: (await res.json().catch(() => null)) as ApiResult };
 }
 async function patchJson(path: string, body: unknown, token?: string) {
   const res = await fetch(`${baseUrl}${path}`, { method: "PATCH", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
-  return { res, data: (await res.json().catch(() => null)) as any };
+  return { res, data: (await res.json().catch(() => null)) as ApiResult };
 }
 async function getJson(path: string, token?: string) {
   const res = await fetch(`${baseUrl}${path}`, { headers: { ...(token ? { authorization: `Bearer ${token}` } : {}) } });
-  return { res, data: (await res.json().catch(() => null)) as any };
+  return { res, data: (await res.json().catch(() => null)) as ApiResult };
 }
 async function signIn(email: string, password: string) {
   const loginRes = await fetch(`${baseUrl}/api/auth/sign-in/email`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password }) });
@@ -53,30 +56,32 @@ describe("Stage 10 patient dashboard isolation", () => {
     await postJson("/api/auth/sign-up/email", { name: "P2", email: "p2@x.com", password: "Password1", role: "USER" });
     op = await signIn("op@x.com", "Password1"); p1 = await signIn("p1@x.com", "Password1"); p2 = await signIn("p2@x.com", "Password1");
     const authDb = authDbModule.getBetterAuthDb(); const opUser = await authDb.collection("user").findOne({ email: "op@x.com" });
-    const opId = String((opUser as any)._id ?? "");
+    const opId = String((opUser as { _id?: unknown } | null)?._id ?? "");
     const doc = await models.DoctorProfileModel.create({ userId: opId, name: "Dr Op", email: "op@x.com", departmentId: dept._id, specialties: [], qualifications: ["MBBS"], licenseNumber: "L1", licenseDocumentUrl: "https://example.com/l.pdf", location: "Dhaka", consultationFee: 1000, consultationModes: ["ONLINE"], verificationStatus: "APPROVED", isVerifiedBadge: true, isActive: true });
     const slotRes = await postJson("/api/v1/operator/slots", { date: "2099-02-01", startTime: "10:00", endTime: "10:30", consultationFee: 1000, mode: "ONLINE" }, op);
-    const slotId = slotRes.data.data._id;
-    const book = await postJson("/api/v1/appointments", { slotId }, p1); appointmentId = book.data.data._id;
-    const payment = await models.PaymentModel.create({ transactionId: "TXN-1", appointmentId, patientId: (await getJson("/api/v1/me", p1)).data.data.id, doctorId: doc._id, amount: 1000, currency: "BDT", status: "INITIATED", gateway: "SSLCOMMERZ" });
+    const slotId = (slotRes.data.data as IdResult | undefined)?._id ?? "";
+    const book = await postJson("/api/v1/appointments", { slotId }, p1); appointmentId = (book.data.data as IdResult | undefined)?._id ?? "";
+    const me = await getJson("/api/v1/me", p1);
+    const patientId = (me.data.data as IdResult | undefined)?.id ?? "";
+    const payment = await models.PaymentModel.create({ transactionId: "TXN-1", appointmentId, patientId, doctorId: doc._id, amount: 1000, currency: "BDT", status: "INITIATED", gateway: "SSLCOMMERZ" });
     paymentId = String(payment._id);
   });
 
   after(async () => { if (server) await new Promise<void>((r, j) => server!.close((e) => e ? j(e) : r())); await Promise.allSettled([dbModule?.disconnectApplicationDatabase(), authDbModule?.disconnectBetterAuthDatabase()]); await mongod?.stop(); });
 
   test("patient can view own appointments/payments/profile and not others'", async () => {
-    const mine = await getJson("/api/v1/appointments/me", p1); assert.equal(mine.res.status, 200); assert.equal(mine.data.data.length, 1);
-    const other = await getJson("/api/v1/appointments/me", p2); assert.equal(other.res.status, 200); assert.equal(other.data.data.length, 0);
+    const mine = await getJson("/api/v1/appointments/me", p1); assert.equal(mine.res.status, 200); assert.equal((mine.data.data as unknown[] | undefined)?.length, 1);
+    const other = await getJson("/api/v1/appointments/me", p2); assert.equal(other.res.status, 200); assert.equal((other.data.data as unknown[] | undefined)?.length, 0);
     const otherDetail = await getJson(`/api/v1/appointments/me/${appointmentId}`, p2); assert.equal(otherDetail.res.status, 404);
-    const myPay = await getJson("/api/v1/payments/me", p1); assert.equal(myPay.res.status, 200); assert.equal(myPay.data.data.length, 1);
+    const myPay = await getJson("/api/v1/payments/me", p1); assert.equal(myPay.res.status, 200); assert.equal((myPay.data.data as unknown[] | undefined)?.length, 1);
     const otherPay = await getJson(`/api/v1/payments/me/${paymentId}`, p2); assert.equal(otherPay.res.status, 404);
-    const me = await getJson("/api/v1/me", p1); assert.equal(me.res.status, 200); assert.equal(me.data.data.role, "USER");
+    const me = await getJson("/api/v1/me", p1); assert.equal(me.res.status, 200); assert.equal((me.data.data as { role?: string } | undefined)?.role, "USER");
   });
 
   test("patient can cancel only pending appointment and cannot cancel after status change", async () => {
     const cancelOk = await patchJson(`/api/v1/appointments/me/${appointmentId}/cancel`, {}, p1);
     assert.equal(cancelOk.res.status, 200);
-    assert.equal(cancelOk.data.data.status, "CANCELLED");
+    assert.equal((cancelOk.data.data as { status?: string } | undefined)?.status, "CANCELLED");
 
     const cancelAgain = await patchJson(`/api/v1/appointments/me/${appointmentId}/cancel`, {}, p1);
     assert.equal(cancelAgain.res.status, 409);

@@ -1,4 +1,4 @@
-import { Schema, type Model, type Types } from "mongoose";
+﻿import { Schema, type Model, type Types } from "mongoose";
 import { APPLICATION_COLLECTIONS, MONGO_MODEL_NAMES } from "../config/collections.js";
 import {
   ACTIVE_APPOINTMENT_STATUSES,
@@ -32,6 +32,7 @@ export interface Appointment {
   paymentStatus: AppointmentPaymentStatus;
   symptoms?: string;
   medicalHistoryNote?: string;
+  consultationNote?: string;
   attendanceStatus: AttendanceStatus;
   cancelReason?: string;
   cancelledBy?: string;
@@ -113,6 +114,7 @@ const appointmentSchema = new Schema<Appointment>(
     },
     symptoms: { type: String, trim: true, maxlength: 3000 },
     medicalHistoryNote: { type: String, trim: true, maxlength: 3000 },
+    consultationNote: { type: String, trim: true, maxlength: 5000 },
     attendanceStatus: {
       type: String,
       enum: [...ATTENDANCE_STATUSES],

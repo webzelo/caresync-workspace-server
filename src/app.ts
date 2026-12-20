@@ -17,6 +17,7 @@ import { uploadRouter } from "./modules/uploads/upload.routes.js";
 import { slotRouter } from "./modules/slots/slot.routes.js";
 import { appointmentRouter } from "./modules/appointments/appointment.routes.js";
 import { paymentRouter } from "./modules/payments/payment.routes.js";
+import { operatorRouter } from "./modules/operator/operator.routes.js";
 import { AppError } from "./utils/app-error.js";
 
 export async function createApp(): Promise<express.Express> {
@@ -71,6 +72,7 @@ export async function createApp(): Promise<express.Express> {
   app.use("/api/v1", slotRouter);
   app.use("/api/v1", appointmentRouter);
   app.use("/api/v1", paymentRouter);
+  app.use("/api/v1", operatorRouter);
 
   // Explicit 401/403 probes for smoke tests and clients.
   app.get("/api/v1/protected/ping", requireAuth, (_req, res) => {
