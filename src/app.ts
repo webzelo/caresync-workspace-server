@@ -1,4 +1,4 @@
-import express, { type NextFunction, type Request, type Response } from "express";
+﻿import express, { type NextFunction, type Request, type Response } from "express";
 import { toNodeHandler } from "better-auth/node";
 import { getAuth } from "./config/auth.js";
 import { env, getTrustedOrigins } from "./config/env.js";
@@ -14,6 +14,8 @@ import { adminDepartmentsRouter } from "./modules/departments/department.routes.
 import { adminClinicsRouter } from "./modules/clinics/clinic.routes.js";
 import { operatorMetaRouter } from "./modules/doctors/operator-meta.routes.js";
 import { uploadRouter } from "./modules/uploads/upload.routes.js";
+import { slotRouter } from "./modules/slots/slot.routes.js";
+import { appointmentRouter } from "./modules/appointments/appointment.routes.js";
 import { AppError } from "./utils/app-error.js";
 
 export async function createApp(): Promise<express.Express> {
@@ -65,6 +67,8 @@ export async function createApp(): Promise<express.Express> {
   app.use("/api/v1", adminDepartmentsRouter);
   app.use("/api/v1", adminClinicsRouter);
   app.use("/api/v1", uploadRouter);
+  app.use("/api/v1", slotRouter);
+  app.use("/api/v1", appointmentRouter);
 
   // Explicit 401/403 probes for smoke tests and clients.
   app.get("/api/v1/protected/ping", requireAuth, (_req, res) => {
