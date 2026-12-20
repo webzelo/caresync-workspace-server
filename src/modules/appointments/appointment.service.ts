@@ -118,8 +118,14 @@ export async function bookAppointment(patient: { id: string; name?: string; emai
   }
 }
 
-export async function listMyAppointments(patientId: string) {
-  return AppointmentModel.find({ patientId }).sort({ createdAt: -1 }).lean();
+export async function listMyAppointments(patientId: string, status?: string) {
+  const filter: Record<string, unknown> = { patientId };
+  if (status) {
+    const allowed = new Set(["PENDING_PAYMENT", "CONFIRMED", "IN_PROGRESS", "COMPLETED", "CANCELLED"]);
+    if (!allowed.has(status)) throw new AppError(400, "Invalid status filter");
+    filter.status = status;
+  }
+  return AppointmentModel.find(filter).sort({ date: -1, startTime: -1, createdAt: -1 }).lean();
 }
 
 export async function getMyAppointment(patientId: string, appointmentId: string) {
@@ -183,4 +189,3 @@ export async function cancelMyAppointment(patientId: string, appointmentId: stri
   await SlotModel.updateOne({ _id: appt.slotId, status: "BOOKED" }, { $set: { status: "AVAILABLE" }, $unset: { appointmentId: 1 } });
   return appt.toObject();
 }
-

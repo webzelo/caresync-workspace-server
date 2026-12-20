@@ -21,7 +21,8 @@ export async function createAppointment(req: Request, res: Response): Promise<vo
 export async function getMyAppointments(req: Request, res: Response): Promise<void> {
   const auth = req.authUser;
   if (!auth) throw new AppError(401, "Authentication required");
-  sendSuccess(res, await listMyAppointments(auth.id), "Appointments retrieved");
+  const status = typeof req.query.status === "string" ? req.query.status : undefined;
+  sendSuccess(res, await listMyAppointments(auth.id, status), "Appointments retrieved");
 }
 
 export async function getMyAppointmentById(req: Request, res: Response): Promise<void> {
