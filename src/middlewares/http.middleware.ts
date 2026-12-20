@@ -1,4 +1,4 @@
-﻿import type { NextFunction, Request, Response } from "express";
+import type { NextFunction, Request, Response } from "express";
 import { toNodeHandler } from "better-auth/node";
 import { getAuth } from "../config/auth.js";
 import type { ApiResponse } from "../utils/http-response.js";

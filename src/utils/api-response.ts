@@ -1,4 +1,4 @@
-﻿import { env } from "../config/env.js";
+import { env } from "../config/env.js";
 import type { ApiResponse } from "../utils/http-response.js";
 
 export { sendSuccess } from "../utils/http-response.js";

@@ -1,4 +1,4 @@
-﻿import { config as loadEnv } from "dotenv";
+import { config as loadEnv } from "dotenv";
 import { z } from "zod";
 
 loadEnv();
@@ -51,6 +51,7 @@ const environmentSchema = z.object({
   GOOGLE_CLIENT_SECRET: optionalString,
   JWT_ISSUER: optionalString,
   JWT_AUDIENCE: optionalString,
+  IMGBB_API_KEY: optionalString,
 });
 
 const parsed = environmentSchema.safeParse(process.env);

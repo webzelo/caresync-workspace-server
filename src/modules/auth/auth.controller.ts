@@ -1,4 +1,4 @@
-﻿import type { Request, Response } from "express";
+import type { Request, Response } from "express";
 import { ObjectId } from "mongodb";
 import { getBetterAuthDb } from "../../config/better-auth-db.js";
 import { sendSuccess } from "../../utils/http-response.js";

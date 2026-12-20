@@ -1,4 +1,4 @@
-﻿import { Router } from "express";
+import { Router } from "express";
 import { requireAuth, requireRole } from "../../middlewares/auth.middleware.js";
 import { getMe, updateMe } from "./auth.controller.js";
 import { sendSuccess } from "../../utils/http-response.js";

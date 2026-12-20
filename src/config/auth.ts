@@ -1,4 +1,4 @@
-﻿import { APIError } from "better-auth";
+import { APIError } from "better-auth";
 import { betterAuth } from "better-auth/minimal";
 import { jwt } from "better-auth/plugins/jwt";
 import { connectBetterAuthDatabase, createBetterAuthAdapterFactory } from "./better-auth-db.js";

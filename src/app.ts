@@ -1,4 +1,4 @@
-﻿import express, { type NextFunction, type Request, type Response } from "express";
+import express, { type NextFunction, type Request, type Response } from "express";
 import { toNodeHandler } from "better-auth/node";
 import { getAuth } from "./config/auth.js";
 import { env, getTrustedOrigins } from "./config/env.js";
@@ -8,6 +8,13 @@ import { authRouter } from "./modules/auth/auth.routes.js";
 import { healthRouter } from "./modules/health/health.routes.js";
 import type { ApiResponse } from "./utils/http-response.js";
 import { publicRouter } from "./modules/public/public.routes.js";
+import { doctorRouter } from "./modules/doctors/doctor.routes.js";
+import { adminDoctorsRouter } from "./modules/admin/admin-doctors.routes.js";
+import { adminDepartmentsRouter } from "./modules/departments/department.routes.js";
+import { adminClinicsRouter } from "./modules/clinics/clinic.routes.js";
+import { operatorMetaRouter } from "./modules/doctors/operator-meta.routes.js";
+import { uploadRouter } from "./modules/uploads/upload.routes.js";
+import { AppError } from "./utils/app-error.js";
 
 export async function createApp(): Promise<express.Express> {
   const app = express();
@@ -44,14 +51,20 @@ export async function createApp(): Promise<express.Express> {
   // Better Auth must be mounted before express.json() for its own routes.
   app.all("/api/auth/*splat", toNodeHandler(auth));
 
-  app.use(express.json({ limit: "1mb" }));
-  app.use(express.urlencoded({ extended: false, limit: "1mb" }));
+  app.use(express.json({ limit: "2mb" }));
+  app.use(express.urlencoded({ extended: false, limit: "2mb" }));
   app.use(requestLogger);
 
   app.use("/api/health", healthRouter);
 
   app.use("/api/v1", authRouter);
   app.use("/api/v1", publicRouter);
+  app.use("/api/v1", doctorRouter);
+  app.use("/api/v1", operatorMetaRouter);
+  app.use("/api/v1", adminDoctorsRouter);
+  app.use("/api/v1", adminDepartmentsRouter);
+  app.use("/api/v1", adminClinicsRouter);
+  app.use("/api/v1", uploadRouter);
 
   // Explicit 401/403 probes for smoke tests and clients.
   app.get("/api/v1/protected/ping", requireAuth, (_req, res) => {
@@ -83,6 +96,17 @@ export async function createApp(): Promise<express.Express> {
   });
 
   app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (error instanceof AppError) {
+      const body: ApiResponse<null> = {
+        success: false,
+        message: error.message,
+        data: null,
+        ...(error.details !== undefined ? { error: error.details } : {}),
+      };
+      res.status(error.statusCode).json(body);
+      return;
+    }
+
     const message = error instanceof Error ? error.message : "Unexpected server error";
     const body: ApiResponse<null> = {
       success: false,

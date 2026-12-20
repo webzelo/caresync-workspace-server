@@ -1,4 +1,4 @@
-﻿import { mongodbAdapter } from "@better-auth/mongo-adapter";
+import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { MongoClient, type Db } from "mongodb";
 import { BETTER_AUTH_COLLECTIONS } from "./collections.js";
 import { env } from "./env.js";

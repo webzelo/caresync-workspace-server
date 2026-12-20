@@ -1,4 +1,4 @@
-﻿import { env, getTrustedOrigins, isGoogleOAuthConfigured } from "./env.js";
+import { env, getTrustedOrigins, isGoogleOAuthConfigured } from "./env.js";
 
 export const PASSWORD_MIN_LENGTH = 6;
 export const PASSWORD_UPPERCASE_PATTERN = /[A-Z]/;

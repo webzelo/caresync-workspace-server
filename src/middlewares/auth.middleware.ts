@@ -1,6 +1,8 @@
 ﻿import type { NextFunction, Request, Response } from "express";
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
+import { ObjectId } from "mongodb";
 import { env } from "../config/env.js";
+import { getBetterAuthDb } from "../config/better-auth-db.js";
 import type { ApiResponse } from "../utils/http-response.js";
 
 export type AuthRole = "ADMIN" | "OPERATOR" | "USER";
@@ -73,20 +75,12 @@ function payloadToAuthUser(payload: JWTPayload): AuthenticatedUser | null {
 }
 
 function unauthorized(res: Response, message = "Authentication required"): void {
-  const body: ApiResponse<null> = {
-    success: false,
-    message,
-    data: null,
-  };
+  const body: ApiResponse<null> = { success: false, message, data: null };
   res.status(401).json(body);
 }
 
 function forbidden(res: Response, message = "You do not have access to this resource"): void {
-  const body: ApiResponse<null> = {
-    success: false,
-    message,
-    data: null,
-  };
+  const body: ApiResponse<null> = { success: false, message, data: null };
   res.status(403).json(body);
 }
 
@@ -96,6 +90,37 @@ async function verifyToken(token: string): Promise<AuthenticatedUser | null> {
     audience: env.JWT_AUDIENCE ?? env.BETTER_AUTH_BASE_URL,
   });
   return payloadToAuthUser(verified.payload);
+}
+
+function authIdFilter(id: string): Record<string, unknown> {
+  const or: Record<string, unknown>[] = [{ id }, { _id: id }];
+  if (ObjectId.isValid(id) && id.length === 24) {
+    or.push({ _id: new ObjectId(id) });
+  }
+  return { ["$" + "or"]: or };
+}
+
+async function hydrateFromDb(user: AuthenticatedUser): Promise<AuthenticatedUser | null> {
+  try {
+    const db = getBetterAuthDb();
+    const doc = await db.collection("user").findOne(authIdFilter(user.id), {
+      projection: { role: 1, isActive: 1, email: 1, name: 1 },
+    });
+    if (!doc) return user;
+    const role = toRole((doc as Record<string, unknown>).role) ?? user.role;
+    const isActive = typeof (doc as Record<string, unknown>).isActive === "boolean"
+      ? ((doc as Record<string, unknown>).isActive as boolean)
+      : user.isActive;
+    return {
+      ...user,
+      role,
+      isActive,
+      email: typeof (doc as Record<string, unknown>).email === "string" ? ((doc as Record<string, unknown>).email as string) : user.email,
+      name: typeof (doc as Record<string, unknown>).name === "string" ? ((doc as Record<string, unknown>).name as string) : user.name,
+    };
+  } catch {
+    return user;
+  }
 }
 
 export async function requireAuth(request: Request, res: Response, next: NextFunction): Promise<void> {
@@ -112,14 +137,18 @@ export async function requireAuth(request: Request, res: Response, next: NextFun
       unauthorized(res, "Invalid authentication token");
       return;
     }
-    if (!authUser.isActive) {
+    const hydrated = await hydrateFromDb(authUser);
+    if (!hydrated) {
+      unauthorized(res, "Invalid authentication token");
+      return;
+    }
+    if (!hydrated.isActive) {
       forbidden(res, "Your account is inactive");
       return;
     }
-    request.authUser = authUser;
+    request.authUser = hydrated;
     next();
   } catch {
-    // Retry once on key rotation/cold-cache misses.
     try {
       resetJwksCache();
       const authUser = await verifyToken(token);
@@ -127,11 +156,16 @@ export async function requireAuth(request: Request, res: Response, next: NextFun
         unauthorized(res, "Invalid authentication token");
         return;
       }
-      if (!authUser.isActive) {
+      const hydrated = await hydrateFromDb(authUser);
+      if (!hydrated) {
+        unauthorized(res, "Invalid authentication token");
+        return;
+      }
+      if (!hydrated.isActive) {
         forbidden(res, "Your account is inactive");
         return;
       }
-      request.authUser = authUser;
+      request.authUser = hydrated;
       next();
     } catch {
       unauthorized(res, "Invalid or expired authentication token");
@@ -156,3 +190,6 @@ export function requireRole(...allowedRoles: AuthRole[]) {
     next();
   };
 }
+
+
+
