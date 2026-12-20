@@ -119,6 +119,14 @@ export async function setDoctorActiveStatus(doctorId: string, isActive: boolean,
   const profile = await DoctorProfileModel.findById(doctorId);
   if (!profile) throw new AppError(404, "Doctor profile not found");
   profile.isActive = isActive;
+  if (isActive && profile.verificationStatus === "SUSPENDED") {
+    profile.verificationStatus = "APPROVED";
+    profile.isVerifiedBadge = true;
+  }
+  if (!isActive) {
+    profile.verificationStatus = "SUSPENDED";
+    profile.isVerifiedBadge = false;
+  }
   if (reason) profile.verificationNote = reason;
   await profile.save();
   return profile.toObject();

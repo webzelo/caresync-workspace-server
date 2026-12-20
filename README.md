@@ -4,7 +4,7 @@ Express.js API for CareSync, a role-based telehealth and specialist care booking
 
 ## Current Stage
 
-Stage 11 operator dashboard is implemented. The server now includes Better Auth/JWT authentication, role guards, doctor verification workflows, slot and appointment booking with collision protection, patient dashboard APIs, operator consultation management, and MongoDB aggregation-based analytics.
+Stage 12 admin dashboard is implemented. The server now includes Better Auth/JWT authentication, role guards, doctor verification workflows, slot and appointment booking with collision protection, patient dashboard APIs, operator consultation management, MongoDB aggregation-based analytics, and admin-only platform management with paginated tables and transaction auditing.
 
 ## Stack
 
@@ -43,7 +43,7 @@ Set `MONGODB_URI` in `.env` before starting with database features enabled. The 
 | `npm test` | Run database, auth, and workflow test suites |
 | `npm run test:db` | Run only the database test suite |
 | `npm run test:auth` | Run only the Better Auth/JWT test suite |
-| `npm run test:workflow` | Run doctor, slot/booking, patient, and operator workflow tests |
+| `npm run test:workflow` | Run doctor, slot/booking, patient, operator, and admin workflow tests |
 
 ## Environment
 
@@ -120,9 +120,9 @@ All business endpoints are under `/api/v1` and use the JSON shape `{ success, me
 | Slots | `POST/GET/PATCH/DELETE /api/v1/operator/slots` | `OPERATOR` |
 | Appointments | `POST /api/v1/appointments`, `GET/PATCH /api/v1/appointments/me[...]` | `USER`, patient-owned records only |
 | Payments | `GET /api/v1/payments/me`, `GET /api/v1/payments/me/:id`, `GET /api/v1/payments/me/:id/receipt` | `USER`, patient-owned records only |
-| Admin | `GET /api/v1/admin/doctors`, `PATCH /api/v1/admin/doctors/:id/verify`, `PATCH /api/v1/admin/doctors/:id/status`, `GET/POST/PATCH /api/v1/admin/departments`, `GET/POST/PATCH /api/v1/admin/clinics` | `ADMIN` |
+| Admin | `GET /api/v1/admin/overview`, `GET /api/v1/admin/management/doctors`, `GET /api/v1/admin/users`, `PATCH /api/v1/admin/users/:id/role`, `PATCH /api/v1/admin/users/:id/status`, `GET /api/v1/admin/appointments`, `GET /api/v1/admin/transactions`, `GET /api/v1/admin/management/departments`, `GET /api/v1/admin/management/clinics`, plus legacy doctor verification/department/clinic write endpoints | `ADMIN` |
 
-Operator analytics (`GET /api/v1/operator/analytics`) uses MongoDB `$match`, `$group`, and `$project` pipelines for revenue, appointment volume, and feedback summaries. Appointment progress follows `PENDING_PAYMENT -> CONFIRMED -> IN_PROGRESS -> COMPLETED`; cancellation is allowed from pending/confirmed states and releases the reserved slot.
+Operator analytics (`GET /api/v1/operator/analytics`) uses MongoDB `$match`, `$group`, and `$project` pipelines for revenue, appointment volume, and feedback summaries. Admin overview (`GET /api/v1/admin/overview`) uses the same pipeline primitives for user/doctor/appointment counts, verified revenue, monthly revenue, and top specialties. Paginated admin list endpoints return `{ success, message, data, meta }` with `page`, `limit`, `total`, and `totalPages`. Role and status changes are guarded against self-modification and against deactivating or demoting the last active admin. Appointment progress follows `PENDING_PAYMENT -> CONFIRMED -> IN_PROGRESS -> COMPLETED`; cancellation is allowed from pending/confirmed states and releases the reserved slot.
 
 ## Development Seed
 

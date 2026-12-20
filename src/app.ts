@@ -10,6 +10,7 @@ import type { ApiResponse } from "./utils/http-response.js";
 import { publicRouter } from "./modules/public/public.routes.js";
 import { doctorRouter } from "./modules/doctors/doctor.routes.js";
 import { adminDoctorsRouter } from "./modules/admin/admin-doctors.routes.js";
+import { adminRouter } from "./modules/admin/admin.routes.js";
 import { adminDepartmentsRouter } from "./modules/departments/department.routes.js";
 import { adminClinicsRouter } from "./modules/clinics/clinic.routes.js";
 import { operatorMetaRouter } from "./modules/doctors/operator-meta.routes.js";
@@ -65,6 +66,7 @@ export async function createApp(): Promise<express.Express> {
   app.use("/api/v1", publicRouter);
   app.use("/api/v1", doctorRouter);
   app.use("/api/v1", operatorMetaRouter);
+  app.use("/api/v1", adminRouter);
   app.use("/api/v1", adminDoctorsRouter);
   app.use("/api/v1", adminDepartmentsRouter);
   app.use("/api/v1", adminClinicsRouter);

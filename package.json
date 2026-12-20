@@ -16,7 +16,7 @@
     "test": "npm run test:db && npm run test:auth && npm run test:workflow",
     "test:db": "tsx --test src/tests/database.test.ts",
     "test:auth": "tsx --test src/tests/auth.test.ts",
-    "test:workflow": "tsx --test src/tests/doctor-workflow.test.ts src/tests/slot-booking.test.ts src/tests/patient-dashboard.test.ts src/tests/operator-dashboard.test.ts"
+    "test:workflow": "tsx --test src/tests/doctor-workflow.test.ts src/tests/slot-booking.test.ts src/tests/patient-dashboard.test.ts src/tests/operator-dashboard.test.ts src/tests/admin-dashboard.test.ts"
   },
   "dependencies": {
     "@better-auth/core": "^1.7.30",

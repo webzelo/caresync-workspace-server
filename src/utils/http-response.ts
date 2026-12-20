@@ -1,9 +1,17 @@
 import type { Response } from "express";
 
+export interface PaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
 export interface ApiResponse<T> {
   success: boolean;
   message: string;
   data?: T;
+  meta?: PaginationMeta;
   error?: unknown;
 }
 
@@ -20,6 +28,22 @@ export function sendSuccess<T>(
   };
 
   res.status(statusCode).json(body);
+}
+
+export function sendPaginated<T>(
+  res: Response,
+  data: T,
+  meta: PaginationMeta,
+  message = "Records retrieved",
+): void {
+  const body: ApiResponse<T> = {
+    success: true,
+    message,
+    data,
+    meta,
+  };
+
+  res.status(200).json(body);
 }
 
 export function sendError(
