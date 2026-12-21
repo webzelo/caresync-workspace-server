@@ -28,6 +28,7 @@
     "jose": "^6.1.0",
     "mongodb": "^7.0.0",
     "mongoose": "^9.0.0",
+    "sslcommerz-lts": "^1.2.0",
     "zod": "^4.1.12"
   },
   "devDependencies": {
@@ -40,6 +41,7 @@
     "globals": "^16.5.0",
     "mongodb-memory-server": "^10.4.1",
     "tsx": "^4.20.6",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.50.1"
   }
 }

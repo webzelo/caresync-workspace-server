@@ -1,4 +1,5 @@
-﻿import { env } from "../../config/env.js";
+﻿import SSLCommerzPayment from "sslcommerz-lts";
+import { env } from "../../config/env.js";
 import { AppError } from "../../utils/app-error.js";
 
 export interface SslcommerzInitPayload {
@@ -9,10 +10,10 @@ export interface SslcommerzInitPayload {
   fail_url: string;
   cancel_url: string;
   ipn_url: string;
-  shipping_method: "NO";
+  shipping_method: string;
   product_name: string;
   product_category: string;
-  product_profile: "general" | "non-physical-goods";
+  product_profile: string;
   cus_name: string;
   cus_email: string;
   cus_add1: string;
@@ -22,6 +23,22 @@ export interface SslcommerzInitPayload {
   cus_phone: string;
   value_a?: string; // appointmentId
   value_b?: string; // patientId
+
+  // Optional fields sent by sslcommerz-lts. Defaults are filled in below.
+  productcategory?: string;
+  cus_add2?: string;
+  cus_state?: string;
+  cus_fax?: string;
+  num_of_item?: number;
+  ship_name?: string;
+  ship_add1?: string;
+  ship_add2?: string;
+  ship_city?: string;
+  shipcity?: string;
+  ship_state?: string;
+  ship_postcode?: string | number;
+  ship_country?: string;
+  [key: string]: unknown;
 }
 
 export interface SslcommerzInitResponse {
@@ -47,26 +64,80 @@ export interface SslcommerzValidationResponse {
   [key: string]: unknown;
 }
 
-function getSslConfig() {
+interface SslConfig {
+  storeId: string;
+  storePasswd: string;
+  isLive: boolean;
+  initUrl?: string;
+  validationUrl?: string;
+}
+
+function getSslConfig(): SslConfig {
   const storeId = env.SSLCOMMERZ_STORE_ID;
   const storePasswd = env.SSLCOMMERZ_STORE_PASSWORD;
   if (!storeId || !storePasswd) {
     throw new AppError(503, "SSLCommerz is not configured on the server.");
   }
 
-  const sandbox = env.SSLCOMMERZ_IS_SANDBOX;
-  const initUrl =
-    env.SSLCOMMERZ_INIT_URL ??
-    (sandbox
-      ? "https://sandbox.sslcommerz.com/gwprocess/v4/api.php"
-      : "https://securepay.sslcommerz.com/gwprocess/v4/api.php");
-  const validationUrl =
-    env.SSLCOMMERZ_VALIDATION_URL ??
-    (sandbox
-      ? "https://sandbox.sslcommerz.com/validator/api/validationserverAPI.php"
-      : "https://securepay.sslcommerz.com/validator/api/validationserverAPI.php");
+  return {
+    storeId,
+    storePasswd,
+    isLive: !env.SSLCOMMERZ_IS_SANDBOX,
+    initUrl: env.SSLCOMMERZ_INIT_URL,
+    validationUrl: env.SSLCOMMERZ_VALIDATION_URL,
+  };
+}
 
-  return { storeId, storePasswd, initUrl, validationUrl };
+function createClient(config: SslConfig): SSLCommerzPayment {
+  return new SSLCommerzPayment(config.storeId, config.storePasswd, config.isLive);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function normalizeResponse(value: unknown, operation: "initiation" | "validation"): Record<string, unknown> {
+  if (value instanceof Error) {
+    throw new AppError(502, `SSLCommerz ${operation} request failed.`);
+  }
+  if (!isRecord(value)) {
+    throw new AppError(502, `SSLCommerz returned an invalid ${operation} response.`);
+  }
+  return value;
+}
+
+function buildPackageInitData(payload: SslcommerzInitPayload): Record<string, unknown> {
+  const address = payload.cus_add1;
+  const city = payload.cus_city;
+
+  // sslcommerz-lts mutates the object it receives and sends a fixed set of keys.
+  // Derive the optional fields so the hosted checkout receives complete customer/shipping data.
+  return {
+    ...payload,
+    productcategory: payload.productcategory ?? payload.product_category,
+    cus_add2: payload.cus_add2 ?? address,
+    cus_state: payload.cus_state ?? city,
+    cus_fax: payload.cus_fax ?? payload.cus_phone,
+    num_of_item: payload.num_of_item ?? 1,
+    ship_name: payload.ship_name ?? payload.cus_name,
+    ship_add1: payload.ship_add1 ?? address,
+    ship_add2: payload.ship_add2 ?? address,
+    ship_city: payload.ship_city ?? city,
+    shipcity: payload.shipcity ?? city,
+    ship_state: payload.ship_state ?? city,
+    ship_postcode: payload.ship_postcode ?? payload.cus_postcode,
+    ship_country: payload.ship_country ?? payload.cus_country,
+  };
+}
+
+function buildValidationUrl(config: SslConfig, valId: string): string {
+  const url = new URL(config.validationUrl ?? "");
+  url.searchParams.set("val_id", valId);
+  url.searchParams.set("store_id", config.storeId);
+  url.searchParams.set("store_passwd", config.storePasswd);
+  url.searchParams.set("v", "1");
+  url.searchParams.set("format", "json");
+  return url.toString();
 }
 
 export function getServerBaseUrl(): string {
@@ -80,65 +151,33 @@ export function getClientBaseUrl(): string {
 export async function initiateSslcommerzSession(
   payload: SslcommerzInitPayload,
 ): Promise<SslcommerzInitResponse> {
-  const { storeId, storePasswd, initUrl } = getSslConfig();
-  const body = new URLSearchParams();
-  const fullPayload: Record<string, unknown> = {
-    store_id: storeId,
-    store_passwd: storePasswd,
-    ...payload,
-  };
-  for (const [key, value] of Object.entries(fullPayload)) {
-    if (value === undefined || value === null) continue;
-    body.append(key, String(value));
-  }
+  const config = getSslConfig();
+  const client = createClient(config);
+  const response = await client.init(
+    buildPackageInitData(payload),
+    config.initUrl ?? undefined,
+    "POST",
+  );
 
-  const response = await fetch(initUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body,
-  });
-
-  const text = await response.text();
-  let data: SslcommerzInitResponse;
-  try {
-    data = JSON.parse(text) as SslcommerzInitResponse;
-  } catch {
-    throw new AppError(502, "SSLCommerz returned an invalid initiation response.");
-  }
-
-  if (!response.ok) {
-    throw new AppError(502, "SSLCommerz initiation request failed.", {
-      status: response.status,
-      reason: data.failedreason,
-    });
-  }
-
-  return data;
+  return normalizeResponse(response, "initiation") as SslcommerzInitResponse;
 }
 
 export async function validateSslcommerzTransaction(params: {
   valId: string;
 }): Promise<SslcommerzValidationResponse> {
-  const { storeId, storePasswd, validationUrl } = getSslConfig();
-  const url = new URL(validationUrl);
-  url.searchParams.set("val_id", params.valId);
-  url.searchParams.set("store_id", storeId);
-  url.searchParams.set("store_passwd", storePasswd);
-  url.searchParams.set("format", "json");
+  const config = getSslConfig();
+  const client = createClient(config);
+  const validationUrl = config.validationUrl
+    ? buildValidationUrl(config, params.valId)
+    : undefined;
 
-  const response = await fetch(url);
-  const text = await response.text();
-  let data: SslcommerzValidationResponse;
-  try {
-    data = JSON.parse(text) as SslcommerzValidationResponse;
-  } catch {
-    throw new AppError(502, "SSLCommerz returned an invalid validation response.");
-  }
+  const response = await client.validate(
+    { val_id: params.valId },
+    validationUrl,
+    "GET",
+  );
 
-  if (!response.ok) {
-    throw new AppError(502, "SSLCommerz validation request failed.", { status: response.status });
-  }
-  return data;
+  return normalizeResponse(response, "validation") as SslcommerzValidationResponse;
 }
 
 export function isSslcommerzValidStatus(status: unknown): boolean {
