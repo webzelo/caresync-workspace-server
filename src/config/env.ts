@@ -52,6 +52,17 @@ const environmentSchema = z.object({
   JWT_ISSUER: optionalString,
   JWT_AUDIENCE: optionalString,
   IMGBB_API_KEY: optionalString,
+  SSLCOMMERZ_STORE_ID: optionalString,
+  SSLCOMMERZ_STORE_PASSWORD: optionalString,
+  SSLCOMMERZ_IS_SANDBOX: booleanFromString.default(true),
+  SSLCOMMERZ_INIT_URL: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.url().optional(),
+  ),
+  SSLCOMMERZ_VALIDATION_URL: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.url().optional(),
+  ),
 });
 
 const parsed = environmentSchema.safeParse(process.env);
