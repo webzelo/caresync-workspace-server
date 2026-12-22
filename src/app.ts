@@ -19,6 +19,9 @@ import { slotRouter } from "./modules/slots/slot.routes.js";
 import { appointmentRouter } from "./modules/appointments/appointment.routes.js";
 import { paymentRouter } from "./modules/payments/payment.routes.js";
 import { operatorRouter } from "./modules/operator/operator.routes.js";
+import { aiRouter } from "./modules/ai/ai.routes.js";
+import { wishlistRouter } from "./modules/wishlist/wishlist.routes.js";
+import { invoiceRouter } from "./modules/invoices/invoice.routes.js";
 import { AppError } from "./utils/app-error.js";
 
 export async function createApp(): Promise<express.Express> {
@@ -75,6 +78,9 @@ export async function createApp(): Promise<express.Express> {
   app.use("/api/v1", appointmentRouter);
   app.use("/api/v1", paymentRouter);
   app.use("/api/v1", operatorRouter);
+  app.use("/api/v1", aiRouter);
+  app.use("/api/v1", wishlistRouter);
+  app.use("/api/v1", invoiceRouter);
 
   // Canonical technical-challenge endpoints. These are the same controllers and
   // role guards used by the versioned application routes, not demo handlers.
