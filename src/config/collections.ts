@@ -10,6 +10,7 @@ export const APPLICATION_COLLECTIONS = {
   reviews: "reviews",
   supportTickets: "supportTickets",
   savedDoctors: "savedDoctors",
+  bookingLocks: "bookingLocks",
 } as const;
 
 export const BETTER_AUTH_COLLECTIONS = {
@@ -32,6 +33,7 @@ export const MONGO_MODEL_NAMES = {
   Review: "Review",
   SupportTicket: "SupportTicket",
   Wishlist: "Wishlist",
+  BookingLock: "BookingLock",
 } as const;
 
 export type ApplicationCollectionName =

@@ -1,5 +1,6 @@
-﻿import mongoose, { Types } from "mongoose";
-import { AppointmentModel, DoctorProfileModel, SlotModel } from "../../models/index.js";
+﻿import { randomUUID } from "node:crypto";
+import mongoose, { Types } from "mongoose";
+import { AppointmentModel, BookingLockModel, DoctorProfileModel, SlotModel } from "../../models/index.js";
 import { AppError } from "../../utils/app-error.js";
 import type { BookAppointmentInput } from "./appointment.schema.js";
 
@@ -22,99 +23,164 @@ async function hasTransactionSupport(): Promise<boolean> {
   }
 }
 
+const LOCK_STALE_MS = 30_000;
+const LOCK_RETRY_MS = 10;
+const LOCK_MAX_WAIT_MS = 2_000;
+
+interface DoctorDayLock {
+  id: string;
+  token: string;
+}
+
+function isDuplicateKeyError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: number }).code === 11000
+  );
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function acquireDoctorDayLock(doctorId: Types.ObjectId, date: string): Promise<DoctorDayLock> {
+  const id = `${doctorId.toString()}:${date}`;
+  const token = randomUUID();
+
+  try {
+    await BookingLockModel.create({ _id: id, token, lockedAt: new Date() });
+    return { id, token };
+  } catch (error) {
+    if (!isDuplicateKeyError(error)) throw error;
+  }
+
+  const deadline = Date.now() + LOCK_MAX_WAIT_MS;
+  while (Date.now() < deadline) {
+    const acquired = await BookingLockModel.findOneAndUpdate(
+      { _id: id, lockedAt: { $lte: new Date(Date.now() - LOCK_STALE_MS) } },
+      { $set: { token, lockedAt: new Date() } },
+      { returnDocument: "after" },
+    );
+    if (acquired) return { id, token };
+    await delay(LOCK_RETRY_MS);
+  }
+
+  throw new AppError(409, "Another booking for this doctor and date is still processing. Try again.");
+}
+
+async function releaseDoctorDayLock(lock: DoctorDayLock): Promise<void> {
+  await BookingLockModel.deleteOne({ _id: lock.id, token: lock.token });
+}
+
 export async function bookAppointment(patient: { id: string; name?: string; email?: string }, input: BookAppointmentInput) {
   if (!Types.ObjectId.isValid(input.slotId)) throw new AppError(400, "Invalid slot id");
   const slotObjectId = new Types.ObjectId(input.slotId);
 
-  const slot = await SlotModel.findById(slotObjectId).lean();
-  if (!slot) throw new AppError(404, "Slot not found.");
-  if (slot.status !== "AVAILABLE") throw new AppError(409, "This slot is no longer available.");
-  if (slot.startAt.getTime() <= Date.now()) throw new AppError(400, "This slot is in the past.");
+  const initialSlot = await SlotModel.findById(slotObjectId).lean();
+  if (!initialSlot) throw new AppError(404, "Slot not found.");
+  if (initialSlot.status !== "AVAILABLE") throw new AppError(409, "This slot is no longer available.");
+  if (initialSlot.startAt.getTime() <= Date.now()) throw new AppError(400, "This slot is in the past.");
 
-  const doctor = await DoctorProfileModel.findById(slot.doctorId).lean();
+  const doctor = await DoctorProfileModel.findById(initialSlot.doctorId).lean();
   if (!doctor || doctor.verificationStatus !== "APPROVED" || !doctor.isActive || !doctor.isVerifiedBadge) {
     throw new AppError(409, "Doctor is not available for booking.");
   }
 
-  // Prevent patient double-booking same slot/time? unique slot index handles same slot.
-  // Also prevent conflicting confirmed/pending appointments for same doctor+time window.
-  const conflicting = await AppointmentModel.findOne({
-    doctorId: slot.doctorId,
-    status: { $in: ["PENDING_PAYMENT", "CONFIRMED", "IN_PROGRESS"] },
-    $or: [
-      { slotId: slot._id },
-      { date: slot.date, startTime: { $lt: slot.endTime }, endTime: { $gt: slot.startTime } },
-    ],
-  }).lean();
-  if (conflicting) throw new AppError(409, "This time slot is already booked.");
-
-  const createAppointmentDoc = () => ({
-    appointmentRef: makeRef(),
-    patientId: patient.id,
-    patientName: patient.name?.trim() || "Patient",
-    patientEmail: (patient.email ?? "").trim().toLowerCase() || `${patient.id}@local.invalid`,
-    doctorId: slot.doctorId,
-    doctorUserId: slot.doctorUserId,
-    slotId: slot._id,
-    departmentId: doctor.departmentId,
-    date: slot.date,
-    startTime: slot.startTime,
-    endTime: slot.endTime,
-    mode: slot.mode,
-    consultationFee: slot.consultationFee,
-    status: "PENDING_PAYMENT" as const,
-    paymentStatus: "UNPAID" as const,
-    symptoms: input.symptoms,
-    medicalHistoryNote: input.medicalHistoryNote,
-    attendanceStatus: "NOT_MARKED" as const,
-  });
-
-  const supportsTx = await hasTransactionSupport();
-  if (supportsTx) {
-    const session = await mongoose.startSession();
-    try {
-      let appointment: unknown = null;
-      await session.withTransaction(async () => {
-        const reserved = await SlotModel.findOneAndUpdate(
-          { _id: slot._id, status: "AVAILABLE", doctorId: slot.doctorId, date: slot.date, startTime: slot.startTime, endTime: slot.endTime },
-          { $set: { status: "BOOKED" } },
-          { returnDocument: "after", session },
-        );
-        if (!reserved) throw new AppError(409, "This slot was just booked by someone else.");
-
-        const [created] = await AppointmentModel.create([createAppointmentDoc()], { session });
-        if (!created) throw new AppError(500, "Appointment could not be created.");
-        await SlotModel.updateOne({ _id: reserved._id }, { $set: { appointmentId: created._id } }, { session });
-        appointment = created.toObject();
-      });
-      if (!appointment) throw new AppError(500, "Appointment could not be created.");
-      return appointment;
-    } finally {
-      await session.endSession();
-    }
-  }
-
-  // Fallback: atomic slot reservation + compensating rollback.
-  const reserved = await SlotModel.findOneAndUpdate(
-    { _id: slot._id, status: "AVAILABLE", doctorId: slot.doctorId, date: slot.date, startTime: slot.startTime, endTime: slot.endTime },
-    { $set: { status: "BOOKED" } },
-    { returnDocument: "after" },
-  );
-  if (!reserved) throw new AppError(409, "This slot was just booked by someone else.");
-
+  // Serialize all bookings for the same doctor/date so overlapping slots cannot be
+  // reserved concurrently. The slot atomic update still protects same-slot races.
+  const lock = await acquireDoctorDayLock(initialSlot.doctorId, initialSlot.date);
   try {
-    const created = await AppointmentModel.create(createAppointmentDoc());
-    await SlotModel.updateOne({ _id: reserved._id }, { $set: { appointmentId: created._id } });
-    return created.toObject();
-  } catch (err: unknown) {
-    // compensate
-    await SlotModel.updateOne({ _id: reserved._id, status: "BOOKED", appointmentId: { $exists: false } }, { $set: { status: "AVAILABLE" } });
-    const code = typeof err === "object" && err && "code" in err ? (err as { code?: number }).code : undefined;
-    const msg = err instanceof Error ? err.message : "";
-    if (code === 11000 || msg.includes("duplicate key")) {
+    const slot = await SlotModel.findById(slotObjectId).lean();
+    if (!slot || slot.status !== "AVAILABLE") {
       throw new AppError(409, "This slot was just booked by someone else.");
     }
-    throw err;
+
+    const conflicting = await AppointmentModel.findOne({
+      doctorId: slot.doctorId,
+      status: { $in: ["PENDING_PAYMENT", "CONFIRMED", "IN_PROGRESS"] },
+      $or: [
+        { slotId: slot._id },
+        { date: slot.date, startTime: { $lt: slot.endTime }, endTime: { $gt: slot.startTime } },
+      ],
+    }).lean();
+    if (conflicting) throw new AppError(409, "This time slot is already booked.");
+
+    const createAppointmentDoc = () => ({
+      appointmentRef: makeRef(),
+      patientId: patient.id,
+      patientName: patient.name?.trim() || "Patient",
+      patientEmail: (patient.email ?? "").trim().toLowerCase() || `${patient.id}@local.invalid`,
+      patientPhone: input.patientPhone.trim(),
+      doctorId: slot.doctorId,
+      doctorUserId: slot.doctorUserId,
+      slotId: slot._id,
+      departmentId: doctor.departmentId,
+      date: slot.date,
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+      mode: slot.mode,
+      consultationFee: slot.consultationFee,
+      status: "PENDING_PAYMENT" as const,
+      paymentStatus: "UNPAID" as const,
+      symptoms: input.symptoms.trim(),
+      medicalHistoryNote: input.medicalHistoryNote?.trim() || undefined,
+      attendanceStatus: "NOT_MARKED" as const,
+    });
+
+    const supportsTx = await hasTransactionSupport();
+    if (supportsTx) {
+      const session = await mongoose.startSession();
+      try {
+        let appointment: unknown = null;
+        await session.withTransaction(async () => {
+          const reserved = await SlotModel.findOneAndUpdate(
+            { _id: slot._id, status: "AVAILABLE", doctorId: slot.doctorId, date: slot.date, startTime: slot.startTime, endTime: slot.endTime },
+            { $set: { status: "BOOKED" } },
+            { returnDocument: "after", session },
+          );
+          if (!reserved) throw new AppError(409, "This slot was just booked by someone else.");
+
+          const [created] = await AppointmentModel.create([createAppointmentDoc()], { session });
+          if (!created) throw new AppError(500, "Appointment could not be created.");
+          await SlotModel.updateOne({ _id: reserved._id }, { $set: { appointmentId: created._id } }, { session });
+          appointment = created.toObject();
+        });
+        if (!appointment) throw new AppError(500, "Appointment could not be created.");
+        return appointment;
+      } finally {
+        await session.endSession();
+      }
+    }
+
+    // Fallback: atomic slot reservation + compensating rollback.
+    const reserved = await SlotModel.findOneAndUpdate(
+      { _id: slot._id, status: "AVAILABLE", doctorId: slot.doctorId, date: slot.date, startTime: slot.startTime, endTime: slot.endTime },
+      { $set: { status: "BOOKED" } },
+      { returnDocument: "after" },
+    );
+    if (!reserved) throw new AppError(409, "This slot was just booked by someone else.");
+
+    try {
+      const created = await AppointmentModel.create(createAppointmentDoc());
+      await SlotModel.updateOne({ _id: reserved._id }, { $set: { appointmentId: created._id } });
+      return created.toObject();
+    } catch (err: unknown) {
+      await SlotModel.updateOne(
+        { _id: reserved._id, status: "BOOKED", appointmentId: { $exists: false } },
+        { $set: { status: "AVAILABLE" } },
+      );
+      const code = typeof err === "object" && err && "code" in err ? (err as { code?: number }).code : undefined;
+      const msg = err instanceof Error ? err.message : "";
+      if (code === 11000 || msg.includes("duplicate key")) {
+        throw new AppError(409, "This slot was just booked by someone else.");
+      }
+      throw err;
+    }
+  } finally {
+    // The lock has a stale-takeover fallback, so cleanup must not fail a completed booking.
+    await releaseDoctorDayLock(lock).catch(() => undefined);
   }
 }
 

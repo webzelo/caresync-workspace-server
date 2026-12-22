@@ -167,6 +167,7 @@ describe("Stage 11 operator dashboard", () => {
       appointmentRef: "APT-STAGE11-1",
       slotId: new ObjectId(slot1Id),
       symptoms: "Chest discomfort",
+      patientPhone: "01700000000",
       medicalHistoryNote: " Hypertension",
     });
     const appt2 = await models.AppointmentModel.create({

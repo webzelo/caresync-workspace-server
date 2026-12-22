@@ -4,7 +4,13 @@ const objectId = z.string().regex(/^[a-fA-F0-9]{24}$/, "Invalid id");
 
 export const bookAppointmentSchema = z.object({
   slotId: objectId,
-  symptoms: z.string().trim().max(3000).optional(),
+  patientPhone: z
+    .string()
+    .trim()
+    .min(7, "Phone number is required")
+    .max(30, "Phone number is too long")
+    .regex(/^[+0-9()\-\s]+$/, "Phone number contains invalid characters"),
+  symptoms: z.string().trim().min(5, "Symptoms/reason is required").max(3000),
   medicalHistoryNote: z.string().trim().max(3000).optional(),
 });
 

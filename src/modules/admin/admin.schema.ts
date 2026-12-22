@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { APPOINTMENT_PAYMENT_STATUSES, APPOINTMENT_STATUSES, PAYMENT_STATUSES, ROLES } from "../../constants/enums.js";
+import { createDoctorProfileSchema } from "../doctors/doctor.schema.js";
 
 const objectId = z.string().regex(/^[a-fA-F0-9]{24}$/, "Invalid id");
 
@@ -46,6 +47,15 @@ export const setUserActiveSchema = z.object({
   reason: z.string().trim().max(500).optional(),
 });
 
+// Admin creates a real OPERATOR account + approved doctor profile. Role/verification
+// are server-derived; temporary password is generated server-side and returned once.
+export const adminCreateSpecialistSchema = createDoctorProfileSchema
+  .extend({
+    email: z.email().trim().toLowerCase(),
+    createInitialSlots: z.boolean().default(true),
+  })
+  .strict();
+
 export type AdminListQuery = z.infer<typeof adminListQuerySchema>;
 export type DoctorListQuery = z.infer<typeof doctorListQuerySchema>;
 export type UserListQuery = z.infer<typeof userListQuerySchema>;
@@ -53,3 +63,4 @@ export type AppointmentListQuery = z.infer<typeof appointmentListQuerySchema>;
 export type TransactionListQuery = z.infer<typeof transactionListQuerySchema>;
 export type SetRoleInput = z.infer<typeof setRoleSchema>;
 export type SetUserActiveInput = z.infer<typeof setUserActiveSchema>;
+export type AdminCreateSpecialistInput = z.infer<typeof adminCreateSpecialistSchema>;

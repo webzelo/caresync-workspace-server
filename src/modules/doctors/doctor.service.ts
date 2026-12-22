@@ -101,6 +101,13 @@ export async function verifyDoctorProfile(
   if (!profile) throw new AppError(404, "Doctor profile not found");
 
   if (input.action === "APPROVE") {
+    const missing = getMissingApprovalFields(profile);
+    if (missing.length > 0) {
+      throw new AppError(
+        409,
+        `Doctor profile is incomplete and cannot be approved. Missing: ${missing.join(", ")}. Ask the operator to complete the profile.`,
+      );
+    }
     profile.verificationStatus = "APPROVED";
     profile.isVerifiedBadge = input.isVerifiedBadge ?? true;
     profile.verificationNote = input.verificationNote;
@@ -110,8 +117,33 @@ export async function verifyDoctorProfile(
     profile.verificationNote = input.verificationNote ?? "Application rejected";
   }
 
-  await profile.save();
+  // validateModifiedOnly avoids failing on untouched legacy/incomplete fields when rejecting.
+  await profile.save({ validateModifiedOnly: true });
   return profile.toObject();
+}
+
+function getMissingApprovalFields(profile: {
+  departmentId?: unknown;
+  location?: unknown;
+  licenseNumber?: unknown;
+  licenseDocumentUrl?: unknown;
+  consultationModes?: unknown;
+  consultationFee?: unknown;
+  name?: unknown;
+  email?: unknown;
+}): string[] {
+  const missing: string[] = [];
+  if (!profile.name) missing.push("name");
+  if (!profile.email) missing.push("email");
+  if (!profile.departmentId) missing.push("department");
+  if (!profile.location) missing.push("location");
+  if (!profile.licenseNumber) missing.push("license number");
+  if (!profile.licenseDocumentUrl) missing.push("license document URL");
+  if (profile.consultationFee === undefined || profile.consultationFee === null) missing.push("consultation fee");
+  if (!Array.isArray(profile.consultationModes) || profile.consultationModes.length === 0) {
+    missing.push("consultation modes");
+  }
+  return missing;
 }
 
 export async function setDoctorActiveStatus(doctorId: string, isActive: boolean, reason?: string) {
@@ -120,6 +152,13 @@ export async function setDoctorActiveStatus(doctorId: string, isActive: boolean,
   if (!profile) throw new AppError(404, "Doctor profile not found");
   profile.isActive = isActive;
   if (isActive && profile.verificationStatus === "SUSPENDED") {
+    const missing = getMissingApprovalFields(profile);
+    if (missing.length > 0) {
+      throw new AppError(
+        409,
+        `Doctor profile is incomplete and cannot be reactivated. Missing: ${missing.join(", ")}. Ask the operator to complete the profile.`,
+      );
+    }
     profile.verificationStatus = "APPROVED";
     profile.isVerifiedBadge = true;
   }
@@ -128,6 +167,6 @@ export async function setDoctorActiveStatus(doctorId: string, isActive: boolean,
     profile.isVerifiedBadge = false;
   }
   if (reason) profile.verificationNote = reason;
-  await profile.save();
+  await profile.save({ validateModifiedOnly: true });
   return profile.toObject();
 }

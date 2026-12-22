@@ -1,5 +1,6 @@
 ﻿import { Types } from "mongoose";
 import { AppointmentModel, DoctorProfileModel, PaymentModel, PrescriptionModel, ReviewModel, SlotModel } from "../../models/index.js";
+import { APPLICATION_COLLECTIONS } from "../../config/collections.js";
 import { AppError } from "../../utils/app-error.js";
 import type { AppointmentStatus } from "../../constants/enums.js";
 import type { AttendanceInput, ConsultationNoteInput, PrescriptionInput, StatusInput } from "./operator.schema.js";
@@ -203,6 +204,25 @@ export async function getOperatorAnalytics(doctorUserId: string) {
   const doctor = await getDoctorOrThrow(doctorUserId);
   const doctorObjectId = doctor._id;
 
+  // Total revenue (#1 technical challenge: $match + $group + $project).
+  const [revenueSummary] = await PaymentModel.aggregate([
+    { $match: { doctorId: doctorObjectId, status: "PAID" } },
+    {
+      $group: {
+        _id: null,
+        totalRevenue: { $sum: "$amount" },
+        paidCount: { $sum: 1 },
+      },
+    },
+    {
+      $project: {
+        _id: 0,
+        totalRevenue: { $round: ["$totalRevenue", 2] },
+        paidCount: 1,
+      },
+    },
+  ]);
+
   const revenueByMonth = await PaymentModel.aggregate([
     { $match: { doctorId: doctorObjectId, status: "PAID" } },
     {
@@ -218,11 +238,76 @@ export async function getOperatorAnalytics(doctorUserId: string) {
         _id: 0,
         year: "$_id.year",
         month: "$_id.month",
-        revenue: 1,
+        revenue: { $round: ["$revenue", 2] },
         payments: 1,
       },
     },
   ]);
+
+  // Monthly appointment volume (#1 technical challenge). Grouping on the
+  // appointment date keeps historical months stable even when records are backfilled.
+  const monthlyAppointmentVolume = await AppointmentModel.aggregate([
+    { $match: { doctorId: doctorObjectId } },
+    {
+      $group: {
+        _id: { $substr: ["$date", 0, 7] },
+        appointments: { $sum: 1 },
+        confirmed: { $sum: { $cond: [{ $eq: ["$status", "CONFIRMED"] }, 1, 0] } },
+        completed: { $sum: { $cond: [{ $eq: ["$status", "COMPLETED"] }, 1, 0] } },
+        cancelled: { $sum: { $cond: [{ $eq: ["$status", "CANCELLED"] }, 1, 0] } },
+      },
+    },
+    { $sort: { _id: 1 } },
+    {
+      $project: {
+        _id: 0,
+        month: "$_id",
+        appointments: 1,
+        confirmed: 1,
+        completed: 1,
+        cancelled: 1,
+      },
+    },
+  ]);
+
+  // Average patient ratings per doctor (#1 technical challenge).
+  const ratingRows = await ReviewModel.aggregate([
+    { $match: { doctorId: doctorObjectId, isVisible: true } },
+    {
+      $group: {
+        _id: "$doctorId",
+        averageRating: { $avg: "$rating" },
+        reviewCount: { $sum: 1 },
+      },
+    },
+    {
+      $lookup: {
+        from: APPLICATION_COLLECTIONS.doctorProfiles,
+        localField: "_id",
+        foreignField: "_id",
+        as: "doctor",
+      },
+    },
+    { $unwind: { path: "$doctor", preserveNullAndEmptyArrays: true } },
+    {
+      $project: {
+        _id: 0,
+        doctorId: { $toString: "$_id" },
+        doctorName: { $ifNull: ["$doctor.name", "Unknown doctor"] },
+        averageRating: { $round: ["$averageRating", 2] },
+        reviewCount: 1,
+      },
+    },
+  ]);
+
+  const averagePatientRatings = ratingRows.length > 0
+    ? ratingRows
+    : [{
+        doctorId: String(doctor._id),
+        doctorName: doctor.name,
+        averageRating: doctor.ratingAverage ?? null,
+        reviewCount: doctor.ratingCount ?? 0,
+      }];
 
   const appointmentStats = await AppointmentModel.aggregate([
     { $match: { doctorId: doctorObjectId } },
@@ -243,23 +328,19 @@ export async function getOperatorAnalytics(doctorUserId: string) {
     { $project: { _id: 0, totalAppointments: 1, completedAppointments: 1, cancelledAppointments: 1 } },
   ]);
 
-  const [revenueSummary] = await PaymentModel.aggregate([
-    { $match: { doctorId: doctorObjectId, status: "PAID" } },
-    {
-      $group: {
-        _id: null,
-        totalRevenue: { $sum: "$amount" },
-        paidCount: { $sum: 1 },
-      },
-    },
-    { $project: { _id: 0, totalRevenue: 1, paidCount: 1 } },
-  ]);
-
   const baseTotals = totals[0] ?? { totalAppointments: 0, completedAppointments: 0, cancelledAppointments: 0 };
+  const totalRevenue = revenueSummary?.totalRevenue ?? 0;
+
   return {
+    doctor: { id: String(doctor._id), name: doctor.name },
+    totalRevenue,
+    currency: "BDT",
+    paidCount: revenueSummary?.paidCount ?? 0,
+    monthlyAppointmentVolume,
+    averagePatientRatings,
     totals: {
       ...baseTotals,
-      totalRevenue: revenueSummary?.totalRevenue ?? 0,
+      totalRevenue,
       paidCount: revenueSummary?.paidCount ?? 0,
       currency: "BDT",
     },

@@ -9,6 +9,7 @@ import {
 } from "../../models/index.js";
 import { APPLICATION_COLLECTIONS } from "../../config/collections.js";
 import { sendSuccess } from "../../utils/http-response.js";
+import { findFeaturedDoctors } from "./public-doctors.service.js";
 
 function sendServerError(res: Response): void {
   res.status(500).json({
@@ -23,54 +24,7 @@ export async function getFeaturedDoctors(
   res: Response,
 ): Promise<void> {
   try {
-    const doctors = await DoctorProfileModel.aggregate([
-      {
-        $match: {
-          verificationStatus: "APPROVED",
-          isActive: true,
-          isVerifiedBadge: true,
-        },
-      },
-      {
-        $lookup: {
-          from: APPLICATION_COLLECTIONS.departments,
-          localField: "departmentId",
-          foreignField: "_id",
-          as: "department",
-        },
-      },
-      { $unwind: { path: "$department", preserveNullAndEmptyArrays: true } },
-      {
-        $sort: {
-          ratingAverage: -1,
-          ratingCount: -1,
-          experienceYears: -1,
-          createdAt: -1,
-        },
-      },
-      { $limit: 6 },
-      {
-        $project: {
-          _id: 0,
-          id: { $toString: "$_id" },
-          name: 1,
-          specialization: {
-            $ifNull: [
-              "$department.name",
-              { $ifNull: [{ $arrayElemAt: ["$specialties", 0] }, "General Medicine"] },
-            ],
-          },
-          qualifications: { $ifNull: ["$qualifications", []] },
-          experienceYears: { $ifNull: ["$experienceYears", 0] },
-          consultationFee: 1,
-          currency: { $literal: "BDT" },
-          imageUrl: "$profileImageUrl",
-          profileUrl: { $concat: ["/doctors/", { $toString: "$_id" }] },
-          verified: "$isVerifiedBadge",
-        },
-      },
-    ]);
-
+    const doctors = await findFeaturedDoctors(15);
     sendSuccess(res, doctors, "Featured doctors retrieved successfully");
   } catch (error) {
     console.error("Featured doctors error:", error);

@@ -1,3 +1,4 @@
+﻿import { randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
 import {
   ACTIVE_APPOINTMENT_STATUSES,
@@ -459,3 +460,136 @@ export async function listAdminClinics(query: AdminListQuery) {
   }
   return paginateDocuments(ClinicModel, filter, paging(query, "name"));
 }
+
+
+function generateTemporaryPassword(): string {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%";
+  const bytes = randomBytes(14);
+  const base = Array.from(bytes, (b) => chars[b % chars.length]).join("");
+  return ("A" + base + "a1!").slice(0, 16);
+}
+
+function addDays(date: Date, days: number): Date {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return next;
+}
+
+export async function createSpecialistByAdmin(input: {
+  email: string;
+  name: string;
+  phone?: string;
+  profileImageUrl?: string;
+  bio?: string;
+  departmentId: string;
+  clinicId?: string | null;
+  specialties?: string[];
+  qualifications?: string[];
+  licenseNumber: string;
+  licenseDocumentUrl: string;
+  clinicName?: string;
+  clinicAddress?: string;
+  location: string;
+  consultationFee: number;
+  consultationModes: Array<"ONLINE" | "IN_PERSON">;
+  experienceYears?: number;
+  createInitialSlots?: boolean;
+}): Promise<{ doctor: unknown; temporaryPassword: string; userId: string }> {
+  const userCollection = getBetterAuthDb().collection("user");
+  const email = input.email.trim().toLowerCase();
+  const existing = await userCollection.findOne({ email });
+  if (existing) {
+    throw new AppError(409, "A user with this email already exists.");
+  }
+
+  const { getAuth } = await import("../../config/auth.js");
+  const auth = await getAuth();
+  const temporaryPassword = generateTemporaryPassword();
+
+  const created = await auth.api.signUpEmail({
+    body: {
+      name: input.name.trim(),
+      email,
+      password: temporaryPassword,
+      role: "OPERATOR",
+      ...(input.profileImageUrl ? { image: input.profileImageUrl } : {}),
+    } as never,
+  });
+
+  const userId = created?.user?.id;
+  if (!userId) {
+    throw new AppError(500, "Failed to create specialist account.");
+  }
+
+  await userCollection.updateOne(
+    { id: userId },
+    {
+      $set: {
+        role: "OPERATOR",
+        isActive: true,
+        profileCompleted: true,
+        ...(input.profileImageUrl ? { image: input.profileImageUrl, profileImageUrl: input.profileImageUrl } : {}),
+        updatedAt: new Date(),
+      },
+    },
+  );
+
+  const doctor = await DoctorProfileModel.create({
+    userId,
+    name: input.name.trim(),
+    email,
+    phone: input.phone,
+    profileImageUrl: input.profileImageUrl,
+    bio: input.bio,
+    departmentId: new ObjectId(input.departmentId),
+    clinicId: input.clinicId ? new ObjectId(input.clinicId) : undefined,
+    specialties: input.specialties ?? [],
+    qualifications: input.qualifications ?? [],
+    licenseNumber: input.licenseNumber,
+    licenseDocumentUrl: input.licenseDocumentUrl,
+    clinicName: input.clinicName,
+    clinicAddress: input.clinicAddress,
+    location: input.location,
+    consultationFee: input.consultationFee,
+    consultationModes: input.consultationModes,
+    experienceYears: input.experienceYears,
+    verificationStatus: "APPROVED",
+    isVerifiedBadge: true,
+    isActive: true,
+  });
+
+  if (input.createInitialSlots !== false) {
+    const base = addDays(new Date(), 1);
+    const toDate = (d: Date) => d.toISOString().slice(0, 10);
+    const slots = [
+      { date: toDate(base), startTime: "09:00", endTime: "09:30" },
+      { date: toDate(base), startTime: "09:30", endTime: "10:00" },
+      { date: toDate(addDays(base, 1)), startTime: "10:00", endTime: "10:30" },
+      { date: toDate(addDays(base, 2)), startTime: "11:00", endTime: "11:30" },
+    ];
+    const { SlotModel } = await import("../../models/index.js");
+    for (const s of slots) {
+      const startAt = new Date(`${s.date}T${s.startTime}:00.000Z`);
+      const endAt = new Date(`${s.date}T${s.endTime}:00.000Z`);
+      try {
+        await SlotModel.create({
+          doctorId: doctor._id as never,
+          doctorUserId: userId,
+          date: s.date,
+          startTime: s.startTime,
+          endTime: s.endTime,
+          startAt,
+          endAt,
+          consultationFee: input.consultationFee,
+          mode: input.consultationModes.includes("ONLINE") ? "ONLINE" : "IN_PERSON",
+          status: "AVAILABLE",
+        });
+      } catch {
+        // ignore slot collisions/duplicates; profile creation already succeeded
+      }
+    }
+  }
+
+  return { doctor: (doctor as { toObject: () => unknown }).toObject(), temporaryPassword, userId };
+}
+

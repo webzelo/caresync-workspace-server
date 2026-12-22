@@ -1,4 +1,5 @@
 import { AppointmentModel } from "./appointment.model.js";
+import { BookingLockModel } from "./booking-lock.model.js";
 import { ClinicModel } from "./clinic.model.js";
 import { ConsultationNoteModel } from "./consultation-note.model.js";
 import { DepartmentModel } from "./department.model.js";
@@ -11,6 +12,7 @@ import { SupportTicketModel } from "./support-ticket.model.js";
 import { WishlistModel } from "./wishlist.model.js";
 
 export * from "./appointment.model.js";
+export * from "./booking-lock.model.js";
 export * from "./clinic.model.js";
 export * from "./common.js";
 export * from "./consultation-note.model.js";
@@ -29,6 +31,7 @@ export const APPLICATION_MODELS = [
   DoctorProfileModel,
   SlotModel,
   AppointmentModel,
+  BookingLockModel,
   PaymentModel,
   PrescriptionModel,
   ConsultationNoteModel,

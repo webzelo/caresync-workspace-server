@@ -19,6 +19,7 @@ export interface Appointment {
   patientId: string;
   patientName: string;
   patientEmail: string;
+  patientPhone?: string;
   doctorId: Types.ObjectId;
   doctorUserId: string;
   slotId: Types.ObjectId;
@@ -55,6 +56,7 @@ const appointmentSchema = new Schema<Appointment>(
     patientId: { type: String, required: true, trim: true },
     patientName: { type: String, required: true, trim: true, maxlength: 120 },
     patientEmail: { type: String, required: true, trim: true, lowercase: true },
+    patientPhone: { type: String, trim: true, maxlength: 30 },
     doctorId: {
       type: Schema.Types.ObjectId,
       ref: MONGO_MODEL_NAMES.DoctorProfile,
@@ -146,6 +148,10 @@ appointmentSchema.index(
       status: { $in: [...ACTIVE_APPOINTMENT_STATUSES] },
     },
   },
+);
+appointmentSchema.index(
+  { doctorId: 1, date: 1, startTime: 1, endTime: 1, status: 1 },
+  { name: "idx_appointment_collision" },
 );
 appointmentSchema.index(
   { patientId: 1, createdAt: -1 },

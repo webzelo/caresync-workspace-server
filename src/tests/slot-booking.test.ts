@@ -135,7 +135,7 @@ describe("Stage 8 slots and appointments", () => {
     const slots = (list.data as { data?: Array<{ _id: string }> }).data ?? [];
     assert.equal(slots.length, 1);
 
-    const book = await postJson("/api/v1/appointments", { slotId, symptoms: "Headache" }, patientJwt);
+    const book = await postJson("/api/v1/appointments", { slotId, patientPhone: "01700000000", symptoms: "Headache and dizziness" }, patientJwt);
     assert.equal(book.res.status, 201);
     const appt = (book.data as { data?: { status?: string; paymentStatus?: string; appointmentRef?: string } }).data;
     assert.equal(appt?.status, "PENDING_PAYMENT");
@@ -149,8 +149,8 @@ describe("Stage 8 slots and appointments", () => {
     const raceSlotId = String(((create.data as { data?: { _id?: string } }).data?._id) ?? "");
 
     const [a, b] = await Promise.all([
-      postJson("/api/v1/appointments", { slotId: raceSlotId, symptoms: "A" }, patientJwt),
-      postJson("/api/v1/appointments", { slotId: raceSlotId, symptoms: "B" }, patientJwt),
+      postJson("/api/v1/appointments", { slotId: raceSlotId, patientPhone: "01700000001", symptoms: "Symptom A details" }, patientJwt),
+      postJson("/api/v1/appointments", { slotId: raceSlotId, patientPhone: "01700000002", symptoms: "Symptom B details" }, patientJwt),
     ]);
     const statuses = [a.res.status, b.res.status].sort();
     assert.deepEqual(statuses, [201, 409]);

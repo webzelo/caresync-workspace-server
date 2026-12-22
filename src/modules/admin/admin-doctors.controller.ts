@@ -6,6 +6,8 @@ import {
   setDoctorActiveStatus,
   verifyDoctorProfile,
 } from "../doctors/doctor.service.js";
+import { createSpecialistByAdmin } from "./admin.service.js";
+import { adminCreateSpecialistSchema } from "./admin.schema.js";
 import type { z } from "zod";
 import { adminSuspendDoctorSchema, adminVerifyDoctorSchema } from "../doctors/doctor.schema.js";
 import { AppError } from "../../utils/app-error.js";
@@ -42,4 +44,10 @@ export async function suspendDoctor(req: Request, res: Response): Promise<void> 
   const payload = req.body as z.infer<typeof adminSuspendDoctorSchema>;
   const doctor = await setDoctorActiveStatus(getDoctorId(req), payload.isActive, payload.reason);
   sendSuccess(res, doctor, payload.isActive ? "Doctor account reactivated" : "Doctor account suspended");
+}
+
+export async function createSpecialist(req: Request, res: Response): Promise<void> {
+  const payload = adminCreateSpecialistSchema.parse(req.body);
+  const result = await createSpecialistByAdmin(payload);
+  sendSuccess(res, result, "Specialist created. Share the temporary password securely; it is shown only once.", 201);
 }

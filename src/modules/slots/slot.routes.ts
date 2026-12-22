@@ -13,5 +13,12 @@ slotRouter.get("/operator/slots", ...operatorOnly, asyncHandler(listMyDoctorSlot
 slotRouter.patch("/operator/slots/:slotId", ...operatorOnly, validateParams(slotIdParamSchema), validateBody(updateSlotSchema), asyncHandler(updateSlot));
 slotRouter.delete("/operator/slots/:slotId", ...operatorOnly, validateParams(slotIdParamSchema), asyncHandler(removeSlot));
 
+// Canonical role-guarded slot endpoints used by the technical challenge contract.
+slotRouter.post("/slots", ...operatorOnly, validateBody(createSlotSchema), asyncHandler(createSlot));
+slotRouter.get("/slots", ...operatorOnly, asyncHandler(listMyDoctorSlots));
+slotRouter.patch("/slots/:slotId", ...operatorOnly, validateParams(slotIdParamSchema), validateBody(updateSlotSchema), asyncHandler(updateSlot));
+slotRouter.delete("/slots/:slotId", ...operatorOnly, validateParams(slotIdParamSchema), asyncHandler(removeSlot));
+
 // public: browse available slots for a doctor
 slotRouter.get("/doctors/:doctorId/slots", validateParams(doctorIdParamSchema), asyncHandler(listDoctorSlotsPublic));
+slotRouter.get("/slots/doctor/:doctorId", validateParams(doctorIdParamSchema), asyncHandler(listDoctorSlotsPublic));

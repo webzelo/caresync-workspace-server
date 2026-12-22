@@ -76,6 +76,15 @@ export async function createApp(): Promise<express.Express> {
   app.use("/api/v1", paymentRouter);
   app.use("/api/v1", operatorRouter);
 
+  // Canonical technical-challenge endpoints. These are the same controllers and
+  // role guards used by the versioned application routes, not demo handlers.
+  app.use("/api", publicRouter);
+  app.use("/api", adminRouter);
+  app.use("/api", adminDoctorsRouter);
+  app.use("/api", slotRouter);
+  app.use("/api", appointmentRouter);
+  app.use("/api", operatorRouter);
+
   // Explicit 401/403 probes for smoke tests and clients.
   app.get("/api/v1/protected/ping", requireAuth, (_req, res) => {
     const body: ApiResponse<{ ok: true }> = {

@@ -4,7 +4,7 @@ Express.js API for CareSync, a role-based telehealth and specialist care booking
 
 ## Current Stage
 
-Stage 12 admin dashboard is implemented. The server now includes Better Auth/JWT authentication, role guards, doctor verification workflows, slot and appointment booking with collision protection, patient dashboard APIs, operator consultation management, MongoDB aggregation-based analytics, and admin-only platform management with paginated tables and transaction auditing.
+Stage 13 mandatory technical challenges are implemented. The server includes Better Auth/JWT authentication, role guards, doctor verification workflows, atomic slot/appointment collision protection, patient dashboard APIs, operator consultation management, MongoDB aggregation-based analytics, compound doctor search with server-side pagination, admin-only platform management, and SSLCommerz payment verification. See `docs/technical-challenges.md` for test cases and evidence.
 
 ## Stack
 
@@ -40,10 +40,12 @@ Set `MONGODB_URI` in `.env` before starting with database features enabled. The 
 | `npm run check` | Run typecheck and lint together |
 | `npm run db:check` | Ping MongoDB, verify Better Auth connection, and create indexes |
 | `npm run db:seed` | Seed realistic development data |
-| `npm test` | Run database, auth, and workflow test suites |
+| `npm test` | Run database, auth, workflow, technical challenge, and public specialist test suites |
 | `npm run test:db` | Run only the database test suite |
 | `npm run test:auth` | Run only the Better Auth/JWT test suite |
 | `npm run test:workflow` | Run doctor, slot/booking, patient, operator, and admin workflow tests |
+| `npm run test:challenges` | Run the four mandatory technical challenge tests |
+| `npm run test:public` | Run the public specialist catalogue tests |
 
 ## Environment
 
@@ -80,6 +82,7 @@ BETTER_AUTH_USE_TRANSACTIONS=false
 | `doctorProfiles` | `DoctorProfile` | Operator professional profiles and verification state |
 | `slots` | `Slot` | Doctor availability windows with collision guards |
 | `appointments` | `Appointment` | Booking and consultation lifecycle |
+| `bookingLocks` | `BookingLock` | Short-lived doctor/date booking serialization tokens |
 | `payments` | `Payment` | SSLCommerz transaction/audit records |
 | `prescriptions` | `Prescription` | Digital prescriptions |
 | `consultationNotes` | `ConsultationNote` | Consultation notes and attachment metadata |
@@ -95,6 +98,8 @@ The official Better Auth MongoDB adapter owns `user`, `session`, `account`, `ver
 
 - Unique indexes enforce department/clinic slugs and names, doctor `userId`, payment `transactionId`, review `appointmentId`, appointment references, and wishlist pairs.
 - Partial unique indexes prevent duplicate active slots and duplicate active appointments per slot.
+- A compound appointment index supports doctor/date/time collision checks.
+- Short-lived `bookingLocks` documents serialize concurrent bookings for the same doctor and date.
 - Slot save hooks reject overlapping active windows for the same doctor.
 - All business schemas include timestamps, enums, and validation constraints.
 - Sensitive appointment fields are exposed only through authenticated, role- and ownership-checked endpoints.
@@ -110,19 +115,20 @@ GET /api/health/database
 
 ## API overview
 
-All business endpoints are under `/api/v1` and use the JSON shape `{ success, message, data }`. Protected routes require `Authorization: Bearer <jwt>`; role mismatches return `403` and missing/invalid tokens return `401`.
+Business endpoints are available under `/api/v1`; the mandatory challenge endpoints also have canonical `/api` aliases that call the same controllers. All use the JSON shape `{ success, message, data }`. Protected routes require `Authorization: Bearer <jwt>`; role mismatches return `403` and missing/invalid tokens return `401`.
 
 | Area | Endpoints | Access |
 |---|---|---|
 | Auth | `GET /api/v1/me`, `PATCH /api/v1/me`, `POST /api/auth/*` | Authenticated user |
-| Public doctors | `GET /api/v1/doctors/featured`, `GET /api/v1/doctors/search`, `GET /api/v1/doctors/:id/slots` | Public |
+| Technical challenge aliases | `GET /api/analytics/operator`, `GET /api/doctors/search`, `POST/GET/PATCH/DELETE /api/slots`, `POST/GET/PATCH /api/appointments`, `GET /api/admin/*` | Role-specific as listed below |
+| Public doctors | `GET /api/v1/doctors/featured`, `GET /api/v1/doctors/search`, `GET /api/v1/doctors/:doctorId`, `GET /api/v1/doctors/:id/slots` | Public |
 | Operator | `GET /api/v1/operator/dashboard`, `GET /api/v1/operator/queue`, `GET /api/v1/operator/schedule`, `GET /api/v1/operator/analytics`, `GET /api/v1/operator/reviews`, `GET/PATCH/PUT /api/v1/operator/appointments/:id[/status|/attendance|/note|/prescription|/document]` | `OPERATOR`, doctor-owned records only |
 | Slots | `POST/GET/PATCH/DELETE /api/v1/operator/slots` | `OPERATOR` |
 | Appointments | `POST /api/v1/appointments`, `GET/PATCH /api/v1/appointments/me[...]` | `USER`, patient-owned records only |
 | Payments | `GET /api/v1/payments/me`, `GET /api/v1/payments/me/:id`, `GET /api/v1/payments/me/:id/receipt` | `USER`, patient-owned records only |
 | Admin | `GET /api/v1/admin/overview`, `GET /api/v1/admin/management/doctors`, `GET /api/v1/admin/users`, `PATCH /api/v1/admin/users/:id/role`, `PATCH /api/v1/admin/users/:id/status`, `GET /api/v1/admin/appointments`, `GET /api/v1/admin/transactions`, `GET /api/v1/admin/management/departments`, `GET /api/v1/admin/management/clinics`, plus legacy doctor verification/department/clinic write endpoints | `ADMIN` |
 
-Operator analytics (`GET /api/v1/operator/analytics`) uses MongoDB `$match`, `$group`, and `$project` pipelines for revenue, appointment volume, and feedback summaries. Admin overview (`GET /api/v1/admin/overview`) uses the same pipeline primitives for user/doctor/appointment counts, verified revenue, monthly revenue, and top specialties. Paginated admin list endpoints return `{ success, message, data, meta }` with `page`, `limit`, `total`, and `totalPages`. Role and status changes are guarded against self-modification and against deactivating or demoting the last active admin. Appointment progress follows `PENDING_PAYMENT -> CONFIRMED -> IN_PROGRESS -> COMPLETED`; cancellation is allowed from pending/confirmed states and releases the reserved slot.
+Operator analytics (`GET /api/analytics/operator`, alias `GET /api/v1/operator/analytics`) uses MongoDB `$match`, `$group`, and `$project` pipelines for `totalRevenue`, `monthlyAppointmentVolume`, and `averagePatientRatings`, plus legacy dashboard summaries. Doctor search (`GET /api/doctors/search`) supports department, name, city, fee-range, sorting, and server-side pagination. Admin overview (`GET /api/v1/admin/overview`) uses the same pipeline primitives for user/doctor/appointment counts, verified revenue, monthly revenue, and top specialties. Paginated list endpoints return `{ success, message, data, meta }` with `page`, `limit`, `total`, and `totalPages`. Role and status changes are guarded against self-modification and against deactivating or demoting the last active admin. Appointment progress follows `PENDING_PAYMENT -> CONFIRMED -> IN_PROGRESS -> COMPLETED`; cancellation is allowed from pending/confirmed states and releases the reserved slot. Challenge test cases and evidence are in `docs/technical-challenges.md`.
 
 ## Development Seed
 
@@ -130,7 +136,7 @@ Operator analytics (`GET /api/v1/operator/analytics`) uses MongoDB `$match`, `$g
 npm run db:seed
 ```
 
-The seed script creates six departments, two clinics, four approved doctor profiles, available slots, realistic appointments, payments, a prescription, consultation note, review, support tickets, and a wishlist entry. It is idempotent and uses fictional demo data only.
+The seed script creates six departments, two clinics, 15 approved doctor profiles, available slots, realistic appointments, payments, a prescription, consultation note, review, support tickets, and a wishlist entry. It is idempotent and uses fictional demo data only.
 
 Better Auth user records are created through the sign-up endpoints; the seed script only populates application collections.
 
@@ -153,7 +159,7 @@ src/
   modules/payments/      Patient payment records and receipts
   modules/operator/      Operator dashboard, consultation, and analytics endpoints
   scripts/               Database check and seed scripts
-  tests/                 Database, auth, and workflow tests
+  tests/                 Database, auth, workflow, and technical challenge tests
   middlewares/           Shared middleware
   utils/                 Shared utilities
 ```

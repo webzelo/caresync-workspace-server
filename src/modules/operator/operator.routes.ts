@@ -10,6 +10,7 @@ const op = [requireAuth, requireRole("OPERATOR")] as const;
 
 operatorRouter.get("/operator/dashboard", ...op, asyncHandler(dashboard));
 operatorRouter.get("/operator/analytics", ...op, asyncHandler(analytics));
+operatorRouter.get("/analytics/operator", ...op, asyncHandler(analytics));
 operatorRouter.get("/operator/reviews", ...op, asyncHandler(reviews));
 operatorRouter.get("/operator/queue", ...op, asyncHandler(appointments)); // supports ?status=&date=
 operatorRouter.get("/operator/schedule", ...op, asyncHandler(appointments));
