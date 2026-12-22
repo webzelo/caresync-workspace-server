@@ -52,6 +52,11 @@ const environmentSchema = z.object({
   JWT_ISSUER: optionalString,
   JWT_AUDIENCE: optionalString,
   IMGBB_API_KEY: optionalString,
+  GEMINI_API_KEY: optionalString,
+  GEMINI_MODEL: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().trim().min(1).optional(),
+  ),
   SSLCOMMERZ_STORE_ID: optionalString,
   SSLCOMMERZ_STORE_PASSWORD: optionalString,
   SSLCOMMERZ_IS_SANDBOX: booleanFromString.default(true),
@@ -88,6 +93,11 @@ export const env = {
   BETTER_AUTH_BASE_URL:
     envData.BETTER_AUTH_BASE_URL ?? envData.SERVER_URL ?? `http://localhost:${envData.PORT}`,
   BETTER_AUTH_SECRET: resolvedSecret,
+  GEMINI_MODEL:
+    envData.GEMINI_MODEL ??
+    (typeof process.env.GEMINI_AI_MODEL === "string" && process.env.GEMINI_AI_MODEL.trim()
+      ? process.env.GEMINI_AI_MODEL.trim()
+      : "gemini-2.0-flash"),
 };
 
 export type Env = typeof env;
