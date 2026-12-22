@@ -406,6 +406,7 @@ describe("Stage 13 mandatory technical challenges", () => {
       }, patientJwt),
       postJson<BookingData>("/api/appointments", {
         slotId: firstSlotId,
+        patientPhone: "01700000001",
         symptoms: "Follow-up consultation",
       }, patientJwt),
     ]);
@@ -418,7 +419,11 @@ describe("Stage 13 mandatory technical challenges", () => {
     const bookedCount = await models.AppointmentModel.countDocuments({ slotId: new ObjectId(firstSlotId) });
     assert.equal(bookedCount, 1, "only one appointment may occupy a slot");
 
-    const overlapAttempt = await postJson("/api/appointments", { slotId: overlappingSlotId }, patientJwt);
+    const overlapAttempt = await postJson(
+      "/api/appointments",
+      { slotId: overlappingSlotId, patientPhone: "01700000002", symptoms: "Follow-up consultation" },
+      patientJwt,
+    );
     assert.equal(overlapAttempt.res.status, 409);
     assert.match(overlapAttempt.data.message ?? "", /already booked|no longer available/i);
 
@@ -427,7 +432,11 @@ describe("Stage 13 mandatory technical challenges", () => {
     });
     assert.equal(overlappingAppointmentCount, 0);
 
-    const invalidSlotId = await postJson("/api/appointments", { slotId: "not-an-object-id" }, patientJwt);
+    const invalidSlotId = await postJson(
+      "/api/appointments",
+      { slotId: "not-an-object-id", patientPhone: "01700000003", symptoms: "Follow-up consultation" },
+      patientJwt,
+    );
     assert.equal(invalidSlotId.res.status, 400);
   });
 

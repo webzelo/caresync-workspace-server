@@ -60,7 +60,7 @@ describe("Stage 10 patient dashboard isolation", () => {
     const doc = await models.DoctorProfileModel.create({ userId: opId, name: "Dr Op", email: "op@x.com", departmentId: dept._id, specialties: [], qualifications: ["MBBS"], licenseNumber: "L1", licenseDocumentUrl: "https://example.com/l.pdf", location: "Dhaka", consultationFee: 1000, consultationModes: ["ONLINE"], verificationStatus: "APPROVED", isVerifiedBadge: true, isActive: true });
     const slotRes = await postJson("/api/v1/operator/slots", { date: "2099-02-01", startTime: "10:00", endTime: "10:30", consultationFee: 1000, mode: "ONLINE" }, op);
     const slotId = (slotRes.data.data as IdResult | undefined)?._id ?? "";
-    const book = await postJson("/api/v1/appointments", { slotId }, p1); appointmentId = (book.data.data as IdResult | undefined)?._id ?? "";
+    const book = await postJson("/api/v1/appointments", { slotId, patientPhone: "01700000000", symptoms: "Follow-up consultation" }, p1); appointmentId = (book.data.data as IdResult | undefined)?._id ?? "";
     const me = await getJson("/api/v1/me", p1);
     const patientId = (me.data.data as IdResult | undefined)?.id ?? "";
     const payment = await models.PaymentModel.create({ transactionId: "TXN-1", appointmentId, patientId, doctorId: doc._id, amount: 1000, currency: "BDT", status: "INITIATED", gateway: "SSLCOMMERZ" });
