@@ -1,4 +1,4 @@
-import { Types } from "mongoose";
+﻿import { Types } from "mongoose";
 import { z } from "zod";
 import { APPLICATION_COLLECTIONS } from "../../config/collections.js";
 import { DepartmentModel, DoctorProfileModel } from "../../models/index.js";
@@ -183,8 +183,18 @@ export async function searchDoctorProfiles(
   const { name, department, city, minFee, maxFee, sort, page, limit } = query;
   const filter: Record<string, unknown> = { ...PUBLIC_DOCTOR_FILTER };
 
-  if (name) {
-    filter.name = { $regex: escapeRegex(name), $options: "i" };
+  const q = name?.trim();
+  if (q) {
+    const rx = { $regex: escapeRegex(q), $options: "i" };
+    // Match doctor name, specialty/condition keywords, qualifications, bio, or location.
+    filter.$or = [
+      { name: rx },
+      { specialties: rx },
+      { qualifications: rx },
+      { bio: rx },
+      { location: rx },
+      { clinicName: rx },
+    ];
   }
   if (city) {
     filter.location = { $regex: escapeRegex(city), $options: "i" };
@@ -228,3 +238,5 @@ export async function searchDoctorProfiles(
 
   return { doctors: doctors as PublicDoctorCard[], total };
 }
+
+

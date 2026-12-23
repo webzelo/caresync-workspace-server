@@ -5,7 +5,7 @@ import {
   isBetterAuthDatabaseConfigured,
 } from "./config/better-auth-db.js";
 import { createApp } from "./app.js";
-import { env } from "./config/env.js";
+import { env, getTrustedOrigins, isGoogleOAuthConfigured } from "./config/env.js";
 import {
   connectApplicationDatabase,
   disconnectApplicationDatabase,
@@ -29,6 +29,16 @@ async function start(): Promise<void> {
   const app = await createApp();
   server = app.listen(env.PORT, () => {
     console.log(`CareSync server listening on http://localhost:${env.PORT}`);
+    console.log(`Auth base URL: ${env.BETTER_AUTH_BASE_URL}`);
+    console.log(`Trusted origins: ${getTrustedOrigins().join(", ") || "(none)"}`);
+
+    if (isGoogleOAuthConfigured()) {
+      console.log(
+        `Google OAuth redirect URI (add this in Google Cloud Console): ${env.BETTER_AUTH_BASE_URL.replace(/\/$/, "")}/api/auth/callback/google`,
+      );
+    } else {
+      console.log("Google OAuth is not configured (GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET missing).");
+    }
   });
 }
 
