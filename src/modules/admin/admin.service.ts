@@ -1,4 +1,4 @@
-﻿import { randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
 import {
   ACTIVE_APPOINTMENT_STATUSES,

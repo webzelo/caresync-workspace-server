@@ -1,4 +1,4 @@
-﻿import { randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import mongoose, { Types } from "mongoose";
 import { AppointmentModel, BookingLockModel, DoctorProfileModel, SlotModel } from "../../models/index.js";
 import { AppError } from "../../utils/app-error.js";

@@ -1,4 +1,4 @@
-﻿import { Schema, type Model, type Types } from "mongoose";
+import { Schema, type Model, type Types } from "mongoose";
 import { APPLICATION_COLLECTIONS, MONGO_MODEL_NAMES } from "../config/collections.js";
 import {
   ACTIVE_APPOINTMENT_STATUSES,

@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import { getBetterAuthDb } from "../../config/better-auth-db.js";
 import { sendSuccess } from "../../utils/http-response.js";
 import type { ApiResponse } from "../../utils/http-response.js";
+import type { UpdateMeInput } from "./auth.schema.js";
 
 interface UserProfile {
   id: string;
@@ -14,6 +15,8 @@ interface UserProfile {
   isActive: boolean;
   profileCompleted: boolean;
   profileImageUrl: string | null;
+  phone: string | null;
+  bio: string | null;
   createdAt: Date | null;
   updatedAt: Date | null;
 }
@@ -33,6 +36,8 @@ function toProfile(doc: Record<string, unknown>): UserProfile {
     isActive: typeof doc.isActive === "boolean" ? doc.isActive : true,
     profileCompleted: typeof doc.profileCompleted === "boolean" ? doc.profileCompleted : false,
     profileImageUrl: typeof doc.profileImageUrl === "string" ? doc.profileImageUrl : null,
+    phone: typeof doc.phone === "string" ? doc.phone : null,
+    bio: typeof doc.bio === "string" ? doc.bio : null,
     createdAt: doc.createdAt instanceof Date ? doc.createdAt : null,
     updatedAt: doc.updatedAt instanceof Date ? doc.updatedAt : null,
   };
@@ -66,8 +71,6 @@ export async function getMe(request: Request, res: Response): Promise<void> {
   sendSuccess(res, toProfile(user as Record<string, unknown>), "Profile retrieved");
 }
 
-const ALLOWED_PROFILE_UPDATES = new Set(["name", "image", "profileImageUrl", "phone"]);
-
 export async function updateMe(request: Request, res: Response): Promise<void> {
   const authUser = request.authUser;
   if (!authUser) {
@@ -76,28 +79,14 @@ export async function updateMe(request: Request, res: Response): Promise<void> {
     return;
   }
 
-  const body = (request.body ?? {}) as Record<string, unknown>;
+  const payload = request.body as UpdateMeInput;
   const updates: Record<string, unknown> = {};
 
-  for (const [key, value] of Object.entries(body)) {
-    if (!ALLOWED_PROFILE_UPDATES.has(key)) {
-      continue;
-    }
-    if (typeof value === "string") {
-      const trimmed = value.trim();
-      if (trimmed.length > 0) {
-        updates[key] = trimmed;
-      }
-    }
-  }
-
-  // Never allow privilege escalation / sensitive fields.
-  delete updates.role;
-  delete updates.isActive;
-  delete updates.email;
-  delete updates.emailVerified;
-  delete updates.id;
-  delete updates.createdAt;
+  if (payload.name !== undefined) updates.name = payload.name;
+  if (payload.phone !== undefined) updates.phone = payload.phone || null;
+  if (payload.bio !== undefined) updates.bio = payload.bio || null;
+  if (payload.image !== undefined) updates.image = payload.image || null;
+  if (payload.profileImageUrl !== undefined) updates.profileImageUrl = payload.profileImageUrl || null;
 
   if (Object.keys(updates).length === 0) {
     const response: ApiResponse<null> = {

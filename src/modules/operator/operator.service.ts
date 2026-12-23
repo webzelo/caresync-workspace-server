@@ -1,4 +1,4 @@
-﻿import { Types } from "mongoose";
+import { Types } from "mongoose";
 import { AppointmentModel, DoctorProfileModel, PaymentModel, PrescriptionModel, ReviewModel, SlotModel } from "../../models/index.js";
 import { APPLICATION_COLLECTIONS } from "../../config/collections.js";
 import { AppError } from "../../utils/app-error.js";

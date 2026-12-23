@@ -1,4 +1,4 @@
-﻿import type { Request, Response } from "express";
+import type { Request, Response } from "express";
 import { sendSuccess } from "../../utils/http-response.js";
 import { AppError } from "../../utils/app-error.js";
 import {

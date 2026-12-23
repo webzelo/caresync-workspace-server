@@ -1,4 +1,4 @@
-﻿import SSLCommerzPayment from "sslcommerz-lts";
+import SSLCommerzPayment from "sslcommerz-lts";
 import { env } from "../../config/env.js";
 import { AppError } from "../../utils/app-error.js";
 

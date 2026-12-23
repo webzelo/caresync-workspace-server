@@ -2,31 +2,59 @@
 
 Express.js API for CareSync, a role-based telehealth and specialist care booking platform.
 
-## Current Stage
+## Summary
 
-Stage 13 mandatory technical challenges are implemented. The server includes Better Auth/JWT authentication, role guards, doctor verification workflows, atomic slot/appointment collision protection, patient dashboard APIs, operator consultation management, MongoDB aggregation-based analytics, compound doctor search with server-side pagination, admin-only platform management, and SSLCommerz payment verification. See `docs/technical-challenges.md` for test cases and evidence.
+CareSync Server provides secure REST APIs for authentication/session verification, public specialist discovery, slot/appointment management, SSLCommerz payment verification, operator consultation workflows, admin governance, support tickets, Gemini-powered AI triage, wishlist, and PDF invoice generation.
+
+## Live deployment
+
+- Live API URL: **set after deployment** (add the deployed Render/Vercel URL here before submission)
+- Client URL: **set after deployment**
+
+## Demo credentials
+
+- Admin: `admin@caresync.com` / `Admin@1234` (create/confirm with `npm run db:bootstrap-admin` after DB is connected)
+- Operator (seeded demo): `ayesha.rahman@caresync.example` / `Password1!`
+- Patient: register at `/register` (or create any patient account). For demo, you can use `patient.demo@caresync.example` / `Password1!` after registering.
+
+> Use demo credentials only in the assignment/demo environment. Never hardcode secrets in source.
 
 ## Stack
 
-- Node.js
-- Express.js 5
-- TypeScript strict mode with ESM modules
+- Node.js + Express.js 5 (TypeScript, strict, ESM)
 - MongoDB Atlas / MongoDB-compatible database
-- Mongoose for application collections
-- Official `@better-auth/mongo-adapter` connection configuration for auth collections
-- Zod environment validation
-- ESLint
-- Node test runner with `mongodb-memory-server` for database tests
+- Mongoose (application collections) + official `@better-auth/mongo-adapter` (auth collections)
+- Better Auth (email/password + Google OAuth) + JWT/JWKS verification
+- Zod validation, SSLCommerz sandbox, Google Gemini (`@google/genai`), ImgBB, PDFKit
 
-## Getting Started
+## Local setup
 
 ```bash
 npm install
 cp .env.example .env
+# fill .env values (MongoDB, Better Auth secret, etc.)
+npm run db:check
+npm run db:seed
+npm run db:bootstrap-admin   # creates/confirms admin@caresync.com
 npm run dev
 ```
 
-Set `MONGODB_URI` in `.env` before starting with database features enabled. The server starts at `http://localhost:4000` by default.
+Server runs at `http://localhost:4000` by default.
+
+### Environment variables
+
+Copy `.env.example` to `.env`. Required for full functionality:
+
+- `MONGODB_URI`, `MONGODB_DB_NAME` (and optional `BETTER_AUTH_*`)
+- `BETTER_AUTH_SECRET` (required in production), `BETTER_AUTH_BASE_URL`, `BETTER_AUTH_TRUSTED_ORIGINS`
+- `CLIENT_URL`, `SERVER_URL`, `JWT_ISSUER`, `JWT_AUDIENCE`
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (Google OAuth; callback: `<SERVER_URL>/api/auth/callback/google`)
+- `IMGBB_API_KEY` (profile/avatar uploads)
+- `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`, `SSLCOMMERZ_IS_SANDBOX=true`
+- `GEMINI_API_KEY`, `GEMINI_MODEL` (server-only AI assistant)
+- `ADMIN_EMAIL`, `ADMIN_PASSWORD` (used by `npm run db:bootstrap-admin`)
+
+Never commit `.env` or real secrets.
 
 ## Scripts
 
@@ -34,132 +62,39 @@ Set `MONGODB_URI` in `.env` before starting with database features enabled. The 
 |---|---|
 | `npm run dev` | Start with TypeScript watch mode |
 | `npm run build` | Compile TypeScript to `dist/` |
-| `npm start` | Run the compiled production server |
-| `npm run lint` | Run ESLint |
-| `npm run typecheck` | Run TypeScript checks |
-| `npm run check` | Run typecheck and lint together |
-| `npm run db:check` | Ping MongoDB, verify Better Auth connection, and create indexes |
-| `npm run db:seed` | Seed realistic development data |
-| `npm test` | Run database, auth, workflow, technical challenge, and public specialist test suites |
-| `npm run test:db` | Run only the database test suite |
-| `npm run test:auth` | Run only the Better Auth/JWT test suite |
-| `npm run test:workflow` | Run doctor, slot/booking, patient, operator, and admin workflow tests |
-| `npm run test:challenges` | Run the four mandatory technical challenge tests |
-| `npm run test:public` | Run the public specialist catalogue tests |
+| `npm start` | Run compiled production server |
+| `npm run check` | Typecheck + lint |
+| `npm run db:check` | Ping DBs and create indexes |
+| `npm run db:seed` | Seed realistic demo data |
+| `npm run db:bootstrap-admin` | Create/confirm the admin account from env |
+| `npm test` | Run all test suites |
+| `npm run test:contact` | Contact ticket + profile bio/upload + admin bootstrap tests |
+| `npm run test:optional` | Wishlist + PDF invoice tests |
 
-## Environment
+## Key API areas
 
-Copy `.env.example` to `.env`:
-
-```dotenv
-NODE_ENV=development
-PORT=4000
-CLIENT_URL=http://localhost:3000
-
-MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/
-MONGODB_DB_NAME=caresync
-MONGODB_MAX_POOL_SIZE=10
-MONGODB_SERVER_SELECTION_TIMEOUT_MS=5000
-
-BETTER_AUTH_MONGODB_URI=
-BETTER_AUTH_DB_NAME=caresync
-BETTER_AUTH_USE_TRANSACTIONS=false
-```
-
-- `MONGODB_URI` is used by Mongoose for application data.
-- `BETTER_AUTH_MONGODB_URI` is optional. If it is blank, the official Better Auth adapter uses `MONGODB_URI` through a separate `MongoClient` instance.
-- `BETTER_AUTH_USE_TRANSACTIONS` should be `false` for standalone/local MongoDB and may be `true` for Atlas replica sets.
-- Never commit `.env` or files containing secrets.
-
-## Database Architecture
-
-### Application collections (Mongoose)
-
-| Collection | Model | Purpose |
-|---|---|---|
-| `departments` | `Department` | Medical specialties/departments |
-| `clinics` | `Clinic` | First-class clinic/provider locations |
-| `doctorProfiles` | `DoctorProfile` | Operator professional profiles and verification state |
-| `slots` | `Slot` | Doctor availability windows with collision guards |
-| `appointments` | `Appointment` | Booking and consultation lifecycle |
-| `bookingLocks` | `BookingLock` | Short-lived doctor/date booking serialization tokens |
-| `payments` | `Payment` | SSLCommerz transaction/audit records |
-| `prescriptions` | `Prescription` | Digital prescriptions |
-| `consultationNotes` | `ConsultationNote` | Consultation notes and attachment metadata |
-| `reviews` | `Review` | Patient feedback and ratings |
-| `supportTickets` | `SupportTicket` | Contact/support submissions |
-| `savedDoctors` | `Wishlist` | Patient saved specialists |
-
-### Better Auth collections
-
-The official Better Auth MongoDB adapter owns `user`, `session`, `account`, `verification`, and `jwks` collections using its default singular collection naming. Application models do not redefine auth collections.
-
-### Integrity rules
-
-- Unique indexes enforce department/clinic slugs and names, doctor `userId`, payment `transactionId`, review `appointmentId`, appointment references, and wishlist pairs.
-- Partial unique indexes prevent duplicate active slots and duplicate active appointments per slot.
-- A compound appointment index supports doctor/date/time collision checks.
-- Short-lived `bookingLocks` documents serialize concurrent bookings for the same doctor and date.
-- Slot save hooks reject overlapping active windows for the same doctor.
-- All business schemas include timestamps, enums, and validation constraints.
-- Sensitive appointment fields are exposed only through authenticated, role- and ownership-checked endpoints.
-
-## Health Checks
-
-```http
-GET /api/health
-GET /api/health/database
-```
-
-`GET /api/health` includes application and Better Auth database status. `GET /api/health/database` returns database status only. A configured but disconnected database returns HTTP `503`; an unconfigured database is reported as `notConfigured` so the foundation can run before Atlas credentials are added.
-
-## API overview
-
-Business endpoints are available under `/api/v1`; the mandatory challenge endpoints also have canonical `/api` aliases that call the same controllers. All use the JSON shape `{ success, message, data }`. Protected routes require `Authorization: Bearer <jwt>`; role mismatches return `403` and missing/invalid tokens return `401`.
+Business endpoints are under `/api/v1` (canonical challenge aliases also under `/api`). JSON shape: `{ success, message, data }`. Protected routes require `Authorization: Bearer <jwt>`.
 
 | Area | Endpoints | Access |
 |---|---|---|
-| Auth | `GET /api/v1/me`, `PATCH /api/v1/me`, `POST /api/auth/*` | Authenticated user |
-| Technical challenge aliases | `GET /api/analytics/operator`, `GET /api/doctors/search`, `POST/GET/PATCH/DELETE /api/slots`, `POST/GET/PATCH /api/appointments`, `GET /api/admin/*` | Role-specific as listed below |
-| Public doctors | `GET /api/v1/doctors/featured`, `GET /api/v1/doctors/search`, `GET /api/v1/doctors/:doctorId`, `GET /api/v1/doctors/:id/slots` | Public |
-| Operator | `GET /api/v1/operator/dashboard`, `GET /api/v1/operator/queue`, `GET /api/v1/operator/schedule`, `GET /api/v1/operator/analytics`, `GET /api/v1/operator/reviews`, `GET/PATCH/PUT /api/v1/operator/appointments/:id[/status|/attendance|/note|/prescription|/document]` | `OPERATOR`, doctor-owned records only |
-| Slots | `POST/GET/PATCH/DELETE /api/v1/operator/slots` | `OPERATOR` |
-| Appointments | `POST /api/v1/appointments`, `GET/PATCH /api/v1/appointments/me[...]` | `USER`, patient-owned records only |
-| Payments | `GET /api/v1/payments/me`, `GET /api/v1/payments/me/:id`, `GET /api/v1/payments/me/:id/receipt` | `USER`, patient-owned records only |
-| Admin | `GET /api/v1/admin/overview`, `GET /api/v1/admin/management/doctors`, `GET /api/v1/admin/users`, `PATCH /api/v1/admin/users/:id/role`, `PATCH /api/v1/admin/users/:id/status`, `GET /api/v1/admin/appointments`, `GET /api/v1/admin/transactions`, `GET /api/v1/admin/management/departments`, `GET /api/v1/admin/management/clinics`, plus legacy doctor verification/department/clinic write endpoints | `ADMIN` |
+| Auth/profile | `POST /api/auth/*`, `GET/PATCH /api/v1/me` | Authenticated (PATCH validates allowed fields only) |
+| Public | `GET /api/v1/doctors/featured|search|:id|:id/slots`, departments/clinics, testimonials/metrics | Public |
+| Support tickets | `POST /api/v1/support-tickets`, `GET /api/v1/admin/support-tickets` | Public submit (rate-limited); admin list |
+| Uploads | `POST /api/v1/uploads/image` (ImgBB proxy) | Authenticated users |
+| Slots | `POST/GET/PATCH/DELETE /api/v1/operator/slots` (`/api/slots` alias) | Operator |
+| Appointments | `POST/GET/PATCH /api/v1/appointments/*` (`/api/appointments` alias) | Patient (owned) |
+| Payments | `POST /api/v1/payments/sslcommerz/initiate`, callbacks/ipn, `GET /api/v1/payments/me*` | Patient/server-verified |
+| Operator | queue/schedule/analytics/reviews/notes/prescription/document/download | Operator (owned) |
+| Admin | overview/users/appointments/transactions/doctor verification/departments/clinics | Admin |
+| AI assistant | `POST /api/v1/ai/chat` (Gemini, disclaimer, rate-limited) | Authenticated |
+| Wishlist | `GET/POST/DELETE /api/v1/wishlist[/ :doctorId]` | Patient |
+| Invoice PDF | `GET /api/v1/appointments/me/:appointmentId/invoice` | Patient (paid + verified) |
 
-Operator analytics (`GET /api/analytics/operator`, alias `GET /api/v1/operator/analytics`) uses MongoDB `$match`, `$group`, and `$project` pipelines for `totalRevenue`, `monthlyAppointmentVolume`, and `averagePatientRatings`, plus legacy dashboard summaries. Doctor search (`GET /api/doctors/search`) supports department, name, city, fee-range, sorting, and server-side pagination. Admin overview (`GET /api/v1/admin/overview`) uses the same pipeline primitives for user/doctor/appointment counts, verified revenue, monthly revenue, and top specialties. Paginated list endpoints return `{ success, message, data, meta }` with `page`, `limit`, `total`, and `totalPages`. Role and status changes are guarded against self-modification and against deactivating or demoting the last active admin. Appointment progress follows `PENDING_PAYMENT -> CONFIRMED -> IN_PROGRESS -> COMPLETED`; cancellation is allowed from pending/confirmed states and releases the reserved slot. Challenge test cases and evidence are in `docs/technical-challenges.md`.
+Technical challenge endpoints: `GET /api/analytics/operator`, `GET /api/doctors/search`, `/api/slots`, `/api/appointments` (same secured controllers).
 
-## Development Seed
+## Notes
 
-```bash
-npm run db:seed
-```
-
-The seed script creates six departments, two clinics, 15 approved doctor profiles, available slots, realistic appointments, payments, a prescription, consultation note, review, support tickets, and a wishlist entry. It is idempotent and uses fictional demo data only.
-
-Better Auth user records are created through the sign-up endpoints; the seed script only populates application collections.
-
-## Source Structure
-
-```text
-src/
-  app.ts                 Express app factory
-  server.ts              HTTP server entry point with DB lifecycle
-  config/                Environment, collections, and Better Auth DB config
-  constants/             Shared enums
-  database/              Reusable Mongoose connection and health checks
-  models/                Mongoose schemas, interfaces, and indexes
-  modules/health/        Health endpoints and service
-  modules/auth/          Better Auth profile endpoints
-  modules/doctors/       Public doctor profiles and operator profile endpoints
-  modules/admin/         Doctor verification and admin management
-  modules/slots/         Availability windows and collision guards
-  modules/appointments/  Booking and patient appointment lifecycle
-  modules/payments/      Patient payment records and receipts
-  modules/operator/      Operator dashboard, consultation, and analytics endpoints
-  scripts/               Database check and seed scripts
-  tests/                 Database, auth, workflow, and technical challenge tests
-  middlewares/           Shared middleware
-  utils/                 Shared utilities
-```
+- Payment status is finalized only from server-side SSLCommerz validation/IPN; callbacks are idempotent.
+- Slot/booking creation uses atomic conflict guards to prevent double booking.
+- Sensitive medical data is role/ownership protected.
+- AI responses include a medical safety disclaimer and are not a diagnosis.

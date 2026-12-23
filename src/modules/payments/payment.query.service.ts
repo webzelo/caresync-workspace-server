@@ -1,4 +1,4 @@
-﻿import { Types } from "mongoose";
+import { Types } from "mongoose";
 import { PaymentModel } from "../../models/index.js";
 import { AppError } from "../../utils/app-error.js";
 

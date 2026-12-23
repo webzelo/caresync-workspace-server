@@ -1,4 +1,4 @@
-﻿import { z } from "zod";
+import { z } from "zod";
 import { CONSULTATION_MODES } from "../../constants/enums.js";
 import { isDateOnly, isTimeString, toUtcDateTime } from "../../utils/date-time.js";
 

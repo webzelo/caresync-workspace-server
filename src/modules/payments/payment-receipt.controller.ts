@@ -1,4 +1,4 @@
-﻿import type { Request, Response } from "express";
+import type { Request, Response } from "express";
 import { Types } from "mongoose";
 import { AppointmentModel, PaymentModel } from "../../models/index.js";
 import { AppError } from "../../utils/app-error.js";
