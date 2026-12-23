@@ -55,6 +55,17 @@ export async function createAuth() {
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins,
     database,
+    advanced: {
+      // The frontend and API are deployed on different Vercel domains, so OAuth
+      // state/PKCE cookies must be sent on cross-site callback requests.
+      useSecureCookies: env.NODE_ENV === "production",
+      defaultCookieAttributes: {
+        sameSite: env.NODE_ENV === "production" ? "none" : "lax",
+        secure: env.NODE_ENV === "production",
+        httpOnly: true,
+        path: "/",
+      },
+    },
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 6,

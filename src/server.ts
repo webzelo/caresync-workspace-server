@@ -67,5 +67,6 @@ void start().catch((error: unknown) => {
   process.exit(1);
 });
 
-const app = createApp()
-export default app; 
+// const app = createApp()
+// export default app; 
+
