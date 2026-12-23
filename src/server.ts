@@ -1,4 +1,4 @@
-import type { Server } from "node:http";
+﻿import type { Server } from "node:http";
 import {
   connectBetterAuthDatabase,
   disconnectBetterAuthDatabase,
@@ -66,3 +66,6 @@ void start().catch((error: unknown) => {
   console.error("Failed to start CareSync server:", error);
   process.exit(1);
 });
+
+const app = createApp()
+export default app; 
